@@ -1,0 +1,243 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { addCash, assignCategory, importEmail, splitTransaction } from "./actions";
+import { allocatePaycheck } from "./allocate";
+import { queueLabel, shortPlace } from "./format";
+import { applyImport, parsedToTransaction } from "./import-transaction";
+import { parseCsobEmail } from "./csob/parse";
+import { createDemoState } from "./sample";
+import { categoryTotals, recentPayments, unassignedPayments } from "./select";
+import { mergeTransactions } from "./sync";
+import type { Settings, Transaction } from "./types";
+
+const NOW = new Date("2026-11-28T18:00:00+01:00");
+
+const settings: Settings = {
+  living_budget: 20000,
+  fixed_costs: 15377,
+  credit_balance: 3365,
+  reserve_target: 30000,
+  reserve_current: 3351,
+  categories: [],
+  updated_at: NOW.toISOString(),
+};
+
+describe("allocatePaycheck", () => {
+  it("pays the card, then splits the rest evenly for the sample salary", () => {
+    const result = allocatePaycheck(67000, settings);
+    expect(result).toMatchObject({
+      fixed: 15377,
+      living: 20000,
+      credit: 3365,
+      reserve: 14129,
+      invest: 14129,
+      reserveCapped: false,
+    });
+    expect(result.fixed + result.living + result.credit + result.reserve + result.invest).toBe(67000);
+  });
+
+  it("stops filling the reserve at the target and sends the rest to investice", () => {
+    const result = allocatePaycheck(67000, { ...settings, reserve_current: 29000, reserve_target: 30000 });
+    expect(result.reserve).toBe(1000);
+    expect(result.invest).toBe(27258);
+    expect(result.reserveCapped).toBe(true);
+  });
+
+  it("gives the odd crown to investice", () => {
+    const result = allocatePaycheck(67000, { ...settings, credit_balance: 0 });
+    expect(result.credit).toBe(0);
+    expect(result.invest).toBe(result.reserve + 1);
+  });
+
+  it("stops when the salary runs out", () => {
+    const result = allocatePaycheck(10000, settings);
+    expect(result.fixed).toBe(10000);
+    expect(result.living).toBe(0);
+    expect(result.uncovered).toBe(true);
+  });
+});
+
+describe("sample month", () => {
+  const state = createDemoState(NOW);
+
+  it("matches the approved category totals and the recent list", () => {
+    expect(categoryTotals(state).map((item) => [item.category.id, item.total])).toEqual([
+      ["nakupy", 4280],
+      ["auto", 1495],
+      ["restaurace", 1066],
+      ["domov", 957],
+    ]);
+    expect(recentPayments(state).slice(0, 4).map((row) => row.merchant)).toEqual([
+      "H&M Hradec",
+      "Pai Thai",
+      "Shell Kudowa",
+      "Lidl Náchod",
+    ]);
+    expect(unassignedPayments(state.transactions)).toHaveLength(3);
+    expect(unassignedPayments(state.transactions)[0]).toMatchObject({
+      merchant: "Revolut",
+      amount: 300,
+      card_last4: "2598",
+    });
+  });
+});
+
+describe("one-tap actions", () => {
+  it("assigns a category and moves to the next unassigned payment", () => {
+    const state = createDemoState(NOW);
+    const first = unassignedPayments(state.transactions)[0];
+    const next = assignCategory(state, first.id, "nakupy", NOW);
+    const queue = unassignedPayments(next.transactions);
+    expect(queue.some((row) => row.id === first.id)).toBe(false);
+    expect(next.transactions.find((row) => row.id === first.id)?.category).toBe("nakupy");
+    expect(queue[0].merchant).not.toBe("Revolut");
+  });
+
+  it("splits one payment into two categories", () => {
+    const state = createDemoState(NOW);
+    const first = unassignedPayments(state.transactions)[0];
+    const next = splitTransaction(state, first.id, 100, "auto", "nakupy", NOW);
+    const children = next.transactions.filter((row) => row.split_parent_id === first.id);
+    expect(children.map((row) => row.amount).sort((a, b) => a - b)).toEqual([100, 200]);
+    expect(children.map((row) => row.category).sort()).toEqual(["auto", "nakupy"]);
+    expect(unassignedPayments(next.transactions).some((row) => row.id === first.id)).toBe(false);
+  });
+
+  it("adds a cash payment with one category", () => {
+    const state = createDemoState(NOW);
+    const next = addCash(state, 80, "restaurace", NOW);
+    expect(next.transactions[0]).toMatchObject({
+      merchant: "Hotovost",
+      amount: 80,
+      category: "restaurace",
+      source: "manual",
+      account: "Hotovost",
+    });
+  });
+});
+
+describe("import merge", () => {
+  it("keeps the avízo and hides the earlier card authorization", () => {
+    const card = parseCsobEmail({
+      subject: "Moje info - Platba kartou",
+      body: "dne 28.11.2026 18:16:39 byla autorizována transakce platební kartou. Částka transakce 300,00 CZK ... Místo Revolut**3978* Dublin IE Číslo karty *2598",
+    })!;
+    const notice = parseCsobEmail({
+      subject: "Moje info - Avízo",
+      body: "na účtu 213293054 zaúčtována transakce typu: Odchozí úhrada kartou ... Číslo karty *2598 ... Částka -300,00 CZK ... Datum zaúčtování: 28.11.2026 20:02:11",
+    })!;
+    const first = parsedToTransaction(card, "00000000-0000-4000-8000-0000000000a1", NOW);
+    const categorized = { ...first, category: "ostatni" };
+    const second = parsedToTransaction(notice, "00000000-0000-4000-8000-0000000000a2", NOW);
+    const applied = applyImport([categorized], second);
+    expect(applied.outcome).toMatchObject({ status: "merged", canonical: "new" });
+    const canonical = applied.rows.find((row) => row.id === second.id);
+    const hidden = applied.rows.find((row) => row.id === first.id);
+    expect(canonical?.duplicate_of).toBeNull();
+    expect(canonical?.category).toBe("ostatni");
+    expect(hidden?.duplicate_of).toBe(second.id);
+  });
+
+  it("does not insert the same external id twice", () => {
+    const card = parseCsobEmail({
+      subject: "Moje info - Platba kartou",
+      body: "dne 28.11.2026 18:16:39 byla autorizována transakce platební kartou. Částka transakce 300,00 CZK Místo Revolut Číslo karty *2598",
+    })!;
+    const row = parsedToTransaction(card, "00000000-0000-4000-8000-0000000000b1", NOW);
+    const again = parsedToTransaction(card, "00000000-0000-4000-8000-0000000000b2", NOW);
+    const applied = applyImport([row], again);
+    expect(applied.outcome).toEqual({ status: "exists", id: row.id });
+    expect(applied.rows).toHaveLength(1);
+  });
+});
+
+describe("copy", () => {
+  it("pluralizes the assignment queue the way a person would say it", () => {
+    expect(queueLabel(1)).toBe("1 platba k přiřazení");
+    expect(queueLabel(3)).toBe("3 platby k přiřazení");
+    expect(queueLabel(5)).toBe("5 plateb k přiřazení");
+  });
+
+  it("shortens card-terminal place names", () => {
+    expect(shortPlace("Revolut**3978* Dublin IE")).toBe("Revolut");
+    expect(shortPlace("Shell Kudowa")).toBe("Shell Kudowa");
+  });
+});
+
+describe("mergeTransactions", () => {
+  it("keeps the newer local edit and drops pending deletes", () => {
+    const older = tx("a", "2026-11-01T00:00:00Z");
+    const newer = { ...older, category: "auto", updated_at: "2026-11-02T00:00:00Z" };
+    const remoteOnly = tx("b", "2026-11-03T00:00:00Z");
+    const doomed = tx("c", "2026-11-03T00:00:00Z");
+    const merged = mergeTransactions([newer], [older, remoteOnly, doomed], ["c"]);
+    expect(merged.find((row) => row.id === "a")?.category).toBe("auto");
+    expect(merged.map((row) => row.id).sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("schema", () => {
+  const sql = readFileSync(
+    path.join(process.cwd(), "supabase/migrations/20261209080000_finance_ledger.sql"),
+    "utf8",
+  ).toLowerCase();
+
+  it("adds only finance_ objects, locks them to auth.uid, and keeps import server-side", () => {
+    for (const needle of [
+      "create table if not exists public.finance_transactions",
+      "create table if not exists public.finance_settings",
+      "create table if not exists public.finance_month_incomes",
+      "user_id uuid not null default auth.uid()",
+      "enable row level security",
+      "(select auth.uid()) = user_id",
+      "public.finance_import_transaction",
+      "security definer",
+      "revoke all on function public.finance_import_transaction(jsonb) from public, anon, authenticated",
+      "grant execute on function public.finance_import_transaction(jsonb) to service_role",
+    ]) {
+      expect(sql).toContain(needle);
+    }
+    for (const forbidden of ["user_data", "allowed_emails", "drop table", "app_key", "x-app-key"]) {
+      expect(sql).not.toContain(forbidden);
+    }
+  });
+});
+
+describe("importEmail", () => {
+  it("turns the sample card mail into an unassigned row", () => {
+    const state = createDemoState(NOW);
+    const result = importEmail(
+      state,
+      "Moje info - Platba kartou",
+      "dne 27.11.2026 10:00:00 byla autorizována transakce platební kartou. Částka transakce 42,00 CZK Místo Albert Číslo karty *1111",
+      undefined,
+      NOW,
+    );
+    expect(result.ok).toBe(true);
+    expect(result.state.transactions.some((row) => row.amount === 42 && row.category == null)).toBe(true);
+  });
+});
+
+function tx(id: string, updated_at: string): Transaction {
+  return {
+    id,
+    booked_at: updated_at,
+    amount: 10,
+    currency: "CZK",
+    merchant: "X",
+    card_last4: null,
+    account: null,
+    direction: "out",
+    category: null,
+    note: null,
+    source: "manual",
+    external_id: null,
+    split_parent_id: null,
+    duplicate_of: null,
+    kind: "manual",
+    subject: null,
+    created_at: updated_at,
+    updated_at,
+  };
+}

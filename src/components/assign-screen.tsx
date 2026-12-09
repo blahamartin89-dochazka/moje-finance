@@ -1,0 +1,285 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { CategoryMark } from "./category-mark";
+import { SampleBadge } from "./overview-screen";
+import { formatAssignWhen, formatKc, parseMoney, shortPlace } from "@/lib/format";
+import { unassignedPayments } from "@/lib/select";
+import type { AppState, Category, Transaction } from "@/lib/types";
+
+export function AssignScreen({
+  state,
+  now,
+  onAssign,
+  onSplit,
+  onAdd,
+  onEdit,
+}: {
+  state: AppState;
+  now: Date;
+  onAssign: (id: string, categoryId: string) => void;
+  onSplit: (id: string, part1: number, category1: string, category2: string) => void;
+  onAdd: (amount: number, categoryId: string) => void;
+  onEdit: (id: string) => void;
+}) {
+  const queue = unassignedPayments(state.transactions);
+  const current = queue[0] ?? null;
+  const [mode, setMode] = useState<"queue" | "split" | "add">("queue");
+  const [step, setStep] = useState<1 | 2>(1);
+  const [part, setPart] = useState(0);
+  const [partText, setPartText] = useState("");
+  const [firstCat, setFirstCat] = useState<string | null>(null);
+  const [cash, setCash] = useState(0);
+  const [cashText, setCashText] = useState("");
+
+  useEffect(() => {
+    setMode("queue");
+    setStep(1);
+  }, [current?.id]);
+
+  function beginSplit(payment: Transaction) {
+    const half = Math.round(payment.amount / 2);
+    const first = Math.min(Math.max(1, half), payment.amount - 1);
+    setPart(first);
+    setPartText(String(first));
+    setFirstCat(null);
+    setStep(1);
+    setMode("split");
+  }
+
+  function beginAdd() {
+    setCash(0);
+    setCashText("");
+    setMode("add");
+  }
+
+  return (
+    <div className="px-5 pt-[max(14px,env(safe-area-inset-top))] pb-8">
+      <header className="mb-4 flex items-center justify-between">
+        <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e]">Přiřadit</h1>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Přidat hotovost"
+            onClick={beginAdd}
+            className="press grid h-9 w-9 place-items-center rounded-full bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_rgba(16,24,40,0.06)]"
+          >
+            <Plus size={20} />
+          </button>
+          {state.demo && <SampleBadge />}
+        </div>
+      </header>
+
+      {mode === "add" && (
+        <AddCash
+          categories={state.settings.categories}
+          text={cashText}
+          amount={cash}
+          onText={(value) => {
+            setCashText(value);
+            const parsed = parseMoney(value);
+            if (parsed != null) setCash(parsed);
+          }}
+          onPick={(categoryId) => {
+            if (cash > 0) {
+              onAdd(cash, categoryId);
+              setMode("queue");
+            }
+          }}
+          onBack={() => setMode("queue")}
+        />
+      )}
+
+      {mode === "split" && current && (
+        <SplitPayment
+          payment={current}
+          categories={state.settings.categories}
+          step={step}
+          part={part}
+          partText={partText}
+          onText={(value) => {
+            setPartText(value);
+            const parsed = parseMoney(value);
+            if (parsed != null) setPart(parsed);
+          }}
+          onPick={(categoryId) => {
+            const rest = Math.round(current.amount - part);
+            if (!(part >= 1) || rest < 1) return;
+            if (step === 1) {
+              setFirstCat(categoryId);
+              setStep(2);
+              return;
+            }
+            if (firstCat) onSplit(current.id, part, firstCat, categoryId);
+          }}
+          onBack={() => (step === 2 ? setStep(1) : setMode("queue"))}
+        />
+      )}
+
+      {mode === "queue" && current && (
+        <div key={current.id} className="card-in">
+          <PaymentHero payment={current} now={now} />
+          <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
+          <CategoryGrid categories={state.settings.categories} onPick={(categoryId) => onAssign(current.id, categoryId)} />
+          <div className="mt-4 flex items-center justify-center gap-8">
+            {current.amount >= 2 && (
+              <button type="button" className="text-[15px] font-semibold text-[#007AFF]" onClick={() => beginSplit(current)}>
+                Rozdělit
+              </button>
+            )}
+            <button type="button" className="text-[15px] font-semibold text-[#8e8e93]" onClick={() => onEdit(current.id)}>
+              Upravit
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "queue" && !current && (
+        <div className="mt-16 flex flex-col items-center text-center">
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-[#e8f8ee] text-[#34c759] text-[28px] font-bold">
+            ✓
+          </span>
+          <h2 className="mt-4 text-[22px] font-bold text-[#1c1c1e]">Všechno přiřazeno</h2>
+          <p className="mt-1 text-[15px] text-[#8e8e93]">Žádná platba nečeká.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaymentHero({ payment, now }: { payment: Transaction; now: Date }) {
+  const who = shortPlace(payment.merchant) || payment.account || "Platba";
+  const via = payment.card_last4 ? "debetka" : payment.account === "Hotovost" ? "hotovost" : "účet";
+  return (
+    <section className="surface px-5 py-6 text-center">
+      <p className="text-[15px] font-semibold text-[#007AFF]">Nová platba</p>
+      <p data-testid="assign-amount" className="mt-2 text-[44px] leading-none font-bold tracking-[-0.035em] text-[#1c1c1e]">
+        {formatKc(payment.amount)}
+      </p>
+      <p className="mt-3 text-[15px] text-[#8e8e93]">
+        {who} · {via} · {formatAssignWhen(payment.booked_at, now)}
+      </p>
+    </section>
+  );
+}
+
+function CategoryGrid({
+  categories,
+  onPick,
+  disabled,
+}: {
+  categories: Category[];
+  onPick: (id: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {categories.map((category) => (
+        <button
+          key={category.id}
+          type="button"
+          data-category={category.id}
+          disabled={disabled}
+          onClick={() => onPick(category.id)}
+          className="press surface flex min-h-[118px] flex-col items-center justify-center gap-2.5 px-3 py-4 disabled:opacity-40"
+        >
+          <CategoryMark category={category} size={48} />
+          <span className="text-center text-[15px] leading-tight font-semibold text-[#1c1c1e]">{category.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function AddCash({
+  categories,
+  text,
+  amount,
+  onText,
+  onPick,
+  onBack,
+}: {
+  categories: Category[];
+  text: string;
+  amount: number;
+  onText: (value: string) => void;
+  onPick: (id: string) => void;
+  onBack: () => void;
+}) {
+  return (
+    <div>
+      <button type="button" className="mb-3 text-[15px] font-semibold text-[#007AFF]" onClick={onBack}>
+        Zpět
+      </button>
+      <section className="surface px-5 py-5 text-center">
+        <p className="text-[15px] font-semibold text-[#007AFF]">Hotovost</p>
+        <input
+          aria-label="Částka hotovosti"
+          inputMode="decimal"
+          value={text}
+          placeholder="0"
+          onChange={(event) => onText(event.target.value)}
+          className="mt-2 w-full bg-transparent text-center text-[44px] leading-none font-bold tracking-[-0.035em] text-[#1c1c1e] outline-none placeholder:text-[#d1d1d6]"
+        />
+        <p className="mt-2 text-[15px] text-[#8e8e93]">Kč</p>
+      </section>
+      <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
+      <CategoryGrid categories={categories} disabled={!(amount > 0)} onPick={onPick} />
+      {!(amount > 0) && <p className="mt-3 text-center text-[13px] text-[#8e8e93]">Nejdřív napiš částku.</p>}
+    </div>
+  );
+}
+
+function SplitPayment({
+  payment,
+  categories,
+  step,
+  part,
+  partText,
+  onText,
+  onPick,
+  onBack,
+}: {
+  payment: Transaction;
+  categories: Category[];
+  step: 1 | 2;
+  part: number;
+  partText: string;
+  onText: (value: string) => void;
+  onPick: (id: string) => void;
+  onBack: () => void;
+}) {
+  const rest = Math.round(payment.amount - part);
+  const valid = part >= 1 && rest >= 1;
+  return (
+    <div>
+      <button type="button" className="mb-3 text-[15px] font-semibold text-[#007AFF]" onClick={onBack}>
+        Zpět
+      </button>
+      <section className="surface px-5 py-5 text-center">
+        <p className="text-[15px] font-semibold text-[#007AFF]">Rozdělit {formatKc(payment.amount)}</p>
+        {step === 1 ? (
+          <>
+            <input
+              aria-label="První část"
+              inputMode="decimal"
+              value={partText}
+              onChange={(event) => onText(event.target.value)}
+              className="mt-2 w-full bg-transparent text-center text-[40px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e] outline-none"
+            />
+            <p className="mt-2 text-[15px] text-[#8e8e93]">
+              {valid ? `zbytek ${formatKc(rest)}` : "Obě části musí být aspoň 1 Kč."}
+            </p>
+          </>
+        ) : (
+          <p className="mt-2 text-[28px] font-bold tracking-tight text-[#1c1c1e]">zbytek {formatKc(rest)}</p>
+        )}
+      </section>
+      <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">
+        {step === 1 ? "Kam patří první část?" : "Kam patří zbytek?"}
+      </p>
+      <CategoryGrid categories={categories} disabled={!valid} onPick={onPick} />
+    </div>
+  );
+}

@@ -1,0 +1,63 @@
+export type Direction = "in" | "out";
+export type Source = "csob_email" | "manual";
+export type Kind = "card_auth" | "account_notice" | "manual";
+export type CategoryIcon = "bag" | "utensils" | "car" | "home" | "user" | "dots";
+
+export type Category = {
+  id: string;
+  label: string;
+  icon: CategoryIcon;
+  tint: string;
+  color: string;
+};
+
+export type Transaction = {
+  id: string;
+  booked_at: string;
+  amount: number;
+  currency: string;
+  merchant: string | null;
+  card_last4: string | null;
+  account: string | null;
+  direction: Direction;
+  category: string | null;
+  note: string | null;
+  source: Source;
+  external_id: string | null;
+  split_parent_id: string | null;
+  duplicate_of: string | null;
+  kind: Kind | null;
+  subject: string | null;
+  created_at: string;
+  updated_at: string;
+  user_id?: string | null;
+};
+
+export type Settings = {
+  living_budget: number;
+  fixed_costs: number;
+  credit_balance: number;
+  reserve_target: number;
+  reserve_current: number;
+  categories: Category[];
+  updated_at: string;
+};
+
+export type IncomeRow = {
+  month: string;
+  income: number;
+  updated_at: string;
+  user_id?: string | null;
+};
+
+export type AppState = {
+  demo: boolean;
+  month: string;
+  transactions: Transaction[];
+  settings: Settings;
+  incomes: IncomeRow[];
+  pendingDeletes: string[];
+};
+
+export const STORAGE_KEY = "moje-finance-v1";
+export const LOCAL_ONLY_KEY = "mojeFinance.localOnly";

@@ -1,0 +1,194 @@
+import type { AppState, IncomeRow, Settings, Transaction } from "./types";
+import { DEFAULT_CATEGORIES } from "./categories";
+import { getSupabase } from "./supabase";
+import { pragueMonthKey } from "./format";
+
+export type SyncResult =
+  | { status: "ok"; state: AppState }
+  | { status: "denied" }
+  | { status: "offline"; message: string }
+  | { status: "skipped" };
+
+function asNumber(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim()) return Number(value);
+  return 0;
+}
+
+export function normalizeTransaction(row: Transaction): Transaction {
+  return {
+    ...row,
+    amount: asNumber(row.amount),
+    merchant: row.merchant ?? null,
+    card_last4: row.card_last4 ?? null,
+    account: row.account ?? null,
+    category: row.category ?? null,
+    note: row.note ?? null,
+    external_id: row.external_id ?? null,
+    split_parent_id: row.split_parent_id ?? null,
+    duplicate_of: row.duplicate_of ?? null,
+    kind: row.kind ?? null,
+    subject: row.subject ?? null,
+    user_id: row.user_id ?? null,
+  };
+}
+
+export function mergeTransactions(
+  local: Transaction[],
+  remote: Transaction[],
+  pendingDeletes: string[],
+): Transaction[] {
+  const deleted = new Set(pendingDeletes);
+  const map = new Map<string, Transaction>();
+  for (const row of remote) {
+    if (!deleted.has(row.id)) map.set(row.id, normalizeTransaction(row));
+  }
+  for (const row of local) {
+    if (deleted.has(row.id)) continue;
+    const other = map.get(row.id);
+    if (!other || row.updated_at >= other.updated_at) map.set(row.id, normalizeTransaction(row));
+  }
+  return [...map.values()];
+}
+
+export function mergeIncomes(local: IncomeRow[], remote: IncomeRow[]): IncomeRow[] {
+  const map = new Map<string, IncomeRow>();
+  for (const row of remote) map.set(row.month, { ...row, income: asNumber(row.income) });
+  for (const row of local) {
+    const other = map.get(row.month);
+    if (!other || row.updated_at >= other.updated_at) map.set(row.month, row);
+  }
+  return [...map.values()];
+}
+
+export function mergeSettings(local: Settings, remote: Settings | null): Settings {
+  if (!remote) return local;
+  const remoteUpdated = remote.updated_at ?? "";
+  if (local.updated_at >= remoteUpdated) return local;
+  return {
+    ...remote,
+    living_budget: asNumber(remote.living_budget),
+    fixed_costs: asNumber(remote.fixed_costs),
+    credit_balance: asNumber(remote.credit_balance),
+    reserve_target: asNumber(remote.reserve_target),
+    reserve_current: asNumber(remote.reserve_current),
+    categories: Array.isArray(remote.categories) && remote.categories.length ? remote.categories : local.categories,
+  };
+}
+
+function settingsFromRow(row: Record<string, unknown> | null, fallback: Settings): Settings | null {
+  if (!row) return null;
+  return {
+    living_budget: asNumber(row.living_budget),
+    fixed_costs: asNumber(row.fixed_costs),
+    credit_balance: asNumber(row.credit_balance),
+    reserve_target: asNumber(row.reserve_target),
+    reserve_current: asNumber(row.reserve_current),
+    categories:
+      Array.isArray(row.categories) && row.categories.length
+        ? (row.categories as Settings["categories"])
+        : fallback.categories,
+    updated_at: typeof row.updated_at === "string" ? row.updated_at : fallback.updated_at,
+  };
+}
+
+async function currentUserId(): Promise<string | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session) return null;
+  return data.session.user.id;
+}
+
+export async function syncWithSupabase(state: AppState): Promise<SyncResult> {
+  const supabase = getSupabase();
+  if (!supabase) return { status: "skipped" };
+  try {
+    const userId = await currentUserId();
+    if (!userId) return { status: "denied" };
+
+    const [txRes, settingsRes, incomeRes] = await Promise.all([
+      supabase.from("finance_transactions").select("*"),
+      supabase.from("finance_settings").select("*").eq("user_id", userId).maybeSingle(),
+      supabase.from("finance_month_incomes").select("*"),
+    ]);
+    if (txRes.error) return { status: "offline", message: txRes.error.message };
+    if (settingsRes.error) return { status: "offline", message: settingsRes.error.message };
+    if (incomeRes.error) return { status: "offline", message: incomeRes.error.message };
+
+    const remoteTx = ((txRes.data ?? []) as Transaction[]).map(normalizeTransaction);
+    const remoteSettings = settingsFromRow(settingsRes.data as Record<string, unknown> | null, state.settings);
+    const remoteIncomes = ((incomeRes.data ?? []) as IncomeRow[]).map((row) => ({
+      ...row,
+      income: asNumber(row.income),
+    }));
+
+    // Sample payments never go to the database.
+    if (state.demo) {
+      return {
+        status: "ok",
+        state: {
+          ...state,
+          demo: false,
+          transactions: remoteTx,
+          settings: remoteSettings ?? {
+            ...state.settings,
+            categories: state.settings.categories.length ? state.settings.categories : DEFAULT_CATEGORIES,
+          },
+          incomes: remoteIncomes,
+          pendingDeletes: [],
+          month: state.month || pragueMonthKey(new Date()),
+        },
+      };
+    }
+
+    const next: AppState = {
+      ...state,
+      demo: false,
+      transactions: mergeTransactions(state.transactions, remoteTx, state.pendingDeletes).map((row) => ({
+        ...row,
+        user_id: userId,
+      })),
+      settings: mergeSettings(state.settings, remoteSettings),
+      incomes: mergeIncomes(state.incomes, remoteIncomes).map((row) => ({ ...row, user_id: userId })),
+    };
+    const pushed = await pushState(next);
+    if (pushed.status !== "ok") return pushed;
+    return { status: "ok", state: { ...next, pendingDeletes: [] } };
+  } catch (error) {
+    return { status: "offline", message: error instanceof Error ? error.message : "offline" };
+  }
+}
+
+export async function pushState(state: AppState): Promise<SyncResult> {
+  const supabase = getSupabase();
+  if (!supabase || state.demo) return { status: "skipped" };
+  try {
+    const userId = await currentUserId();
+    if (!userId) return { status: "denied" };
+    if (state.transactions.length) {
+      const upsert = await supabase.from("finance_transactions").upsert(
+        state.transactions.map((row) => ({ ...normalizeTransaction(row), user_id: userId })),
+      );
+      if (upsert.error) return { status: "offline", message: upsert.error.message };
+    }
+    const settings = await supabase.from("finance_settings").upsert({
+      user_id: userId,
+      ...state.settings,
+    });
+    if (settings.error) return { status: "offline", message: settings.error.message };
+    if (state.incomes.length) {
+      const incomes = await supabase.from("finance_month_incomes").upsert(
+        state.incomes.map((row) => ({ ...row, user_id: userId })),
+      );
+      if (incomes.error) return { status: "offline", message: incomes.error.message };
+    }
+    for (const id of state.pendingDeletes) {
+      const removed = await supabase.from("finance_transactions").delete().eq("id", id);
+      if (removed.error) return { status: "offline", message: removed.error.message };
+    }
+    return { status: "ok", state: { ...state, pendingDeletes: [] } };
+  } catch (error) {
+    return { status: "offline", message: error instanceof Error ? error.message : "offline" };
+  }
+}
