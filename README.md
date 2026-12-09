@@ -32,7 +32,7 @@ Migrace: `supabase/migrations/20261209080000_finance_ledger.sql`. Je jen přída
 
 1. Spusť `supabase/migrations/20261209080000_finance_ledger.sql` na existujícím projektu. Nevytvářej tím druhý projekt a nesahej na docházku.
 2. Pro lokální přepsání zkopíruj `public/config.example.js` na `public/config.js` a doplň adresu projektu a veřejný klíč. Do souboru nikdy nedávej service role klíč.
-3. V aplikaci se přihlas e-mailem a heslem.
+3. V aplikaci se přihlas e-mailem a heslem. Zapomenuté heslo pošle odkaz na `https://blahamartin89-dochazka.github.io/moje-finance/`. Ta adresa musí být v Supabase Redirect URLs, jinak e-mail otevře Site URL.
 
 ### Co migrace přidá
 

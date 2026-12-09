@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { House, Tags, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
 import { AuthScreen } from "./auth-screen";
+import { NewPasswordScreen } from "./new-password-screen";
 import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen } from "./paycheck-screen";
 import { PaymentSheet } from "./payment-sheet";
@@ -24,6 +25,7 @@ import { pragueMonthKey, queueLabel, shiftMonth } from "@/lib/format";
 import { createDemoState } from "@/lib/sample";
 import { unassignedPayments } from "@/lib/select";
 import { loadLocalOnly, loadState, saveLocalOnly, saveState } from "@/lib/storage";
+import { clearRecoveryPending, recoveryPending } from "@/lib/password";
 import { ensureAppConfig, getSupabase, hasSupabaseConfig } from "@/lib/supabase";
 import { pushState, syncWithSupabase } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -39,8 +41,11 @@ export function FinanceApp() {
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [localOnly, setLocalOnly] = useState(false);
   const [authReady, setAuthReady] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const stateRef = useRef<AppState | null>(null);
+  const recoveryRef = useRef(false);
   stateRef.current = state;
 
   useEffect(() => {
@@ -48,6 +53,10 @@ export function FinanceApp() {
     const initial = saved && !saved.demo ? saved : (saved ?? createDemoState());
     setState(initial);
     setLocalOnly(loadLocalOnly());
+    if (recoveryPending()) {
+      recoveryRef.current = true;
+      setRecovery(true);
+    }
     let cancelled = false;
     let unsubscribe: () => void = () => undefined;
     void ensureAppConfig().then(() => {
@@ -60,7 +69,18 @@ export function FinanceApp() {
       }
       const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
         if (cancelled) return;
+        if (event === "PASSWORD_RECOVERY") {
+          recoveryRef.current = true;
+          setRecovery(true);
+          setRecoveryFailed(false);
+        }
         if (!session) {
+          if (event === "INITIAL_SESSION" && recoveryRef.current) {
+            recoveryRef.current = false;
+            clearRecoveryPending();
+            setRecovery(false);
+            setRecoveryFailed(true);
+          }
           setAccountEmail(null);
           setAuthReady(true);
           return;
@@ -68,7 +88,7 @@ export function FinanceApp() {
         setAccountEmail(session.user.email ?? null);
         setLocalOnly(false);
         saveLocalOnly(false);
-        if (event === "INITIAL_SESSION" || event === "SIGNED_IN") {
+        if ((event === "INITIAL_SESSION" || event === "SIGNED_IN") && !recoveryRef.current) {
           const current = stateRef.current ?? initial;
           void syncWithSupabase(current).then((result) => {
             if (cancelled) return;
@@ -135,10 +155,27 @@ export function FinanceApp() {
     setState({ ...state, month: shiftMonth(state.month, delta) });
   }
 
+  function finishRecovery() {
+    clearRecoveryPending();
+    recoveryRef.current = false;
+    setRecovery(false);
+    setRecoveryFailed(false);
+    const current = stateRef.current;
+    if (!current) return;
+    void syncWithSupabase(current).then((result) => {
+      if (result.status === "ok") setState(result.state);
+      else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
+    });
+  }
+
   if (!state || !authReady) return <ShellSkeleton />;
+  if (recovery && !recoveryFailed) {
+    return <NewPasswordScreen email={accountEmail} onDone={finishRecovery} />;
+  }
   if (hasSupabaseConfig() && !accountEmail && !localOnly) {
     return (
       <AuthScreen
+        notice={recoveryFailed ? "Odkaz vypršel. Pošli si nový e-mail z přihlášení." : undefined}
         onLocal={() => {
           saveLocalOnly(true);
           setLocalOnly(true);
