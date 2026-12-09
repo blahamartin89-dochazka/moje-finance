@@ -1,0 +1,2 @@
+[functions.finance-apple-pay]
+verify_jwt = false

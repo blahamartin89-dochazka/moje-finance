@@ -18,7 +18,7 @@ export type ParsedEmail = {
   card_last4: string | null;
   account: string | null;
   direction: "in" | "out";
-  category: null;
+  category: string | null;
   note: string | null;
   source: "csob_email";
   external_id: string;
@@ -96,6 +96,14 @@ export function parseCsobEmail(input: ParseInput): ParsedEmail | null {
         ? txType
         : null;
 
+  const merchantKey = fold(merchant ?? "");
+  const category =
+    kind === "account_notice" &&
+    direction === "out" &&
+    (merchantKey.includes("trading 212") || merchantKey.includes("trading212"))
+      ? "prevod"
+      : null;
+
   const external_id = [
     "csob",
     kind,
@@ -117,7 +125,7 @@ export function parseCsobEmail(input: ParseInput): ParsedEmail | null {
     card_last4: card,
     account,
     direction,
-    category: null,
+    category,
     note,
     source: "csob_email",
     external_id,

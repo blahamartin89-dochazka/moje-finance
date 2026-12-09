@@ -1,6 +1,6 @@
 export type Direction = "in" | "out";
-export type Source = "csob_email" | "manual";
-export type Kind = "card_auth" | "account_notice" | "manual";
+export type Source = "csob_email" | "manual" | "apple_pay";
+export type Kind = "card_auth" | "account_notice" | "manual" | "apple_pay";
 export type CategoryIcon = "bag" | "utensils" | "car" | "home" | "user" | "dots";
 
 export type Category = {

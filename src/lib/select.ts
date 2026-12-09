@@ -19,7 +19,7 @@ export function unassignedPayments(transactions: Transaction[]): Transaction[] {
 export function categoryTotals(state: AppState): { category: Category; total: number }[] {
   const sums = new Map<string, number>();
   for (const row of spendingRows(state.transactions)) {
-    if (!row.category || monthKeyOf(row.booked_at) !== state.month) continue;
+    if (!row.category || row.category === "prevod" || monthKeyOf(row.booked_at) !== state.month) continue;
     sums.set(row.category, (sums.get(row.category) ?? 0) + row.amount);
   }
   return state.settings.categories

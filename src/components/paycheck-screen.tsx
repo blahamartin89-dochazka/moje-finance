@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { IphoneLink } from "./iphone-link";
 import { SampleBadge } from "./overview-screen";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
@@ -214,6 +215,8 @@ function SettingsPanel({
         </Button>
         {importMessage && <p className="text-[13px] text-[#8e8e93]">{importMessage}</p>}
       </section>
+
+      <IphoneLink signedIn={Boolean(accountEmail)} />
 
       <section className="surface space-y-3 px-4 py-4">
         <p className="text-[15px] font-semibold text-[#1c1c1e]">Účet</p>

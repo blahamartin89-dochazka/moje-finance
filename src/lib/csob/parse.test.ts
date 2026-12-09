@@ -108,6 +108,21 @@ describe("parseCsobEmail", () => {
     expect(row?.amount).toBe(50);
   });
 
+  it("marks an outgoing transfer to Trading 212 as a transfer", () => {
+    const row = parseCsobEmail({
+      subject: AVIZO_SUBJECT,
+      body: "na účtu 213293054 zaúčtována transakce typu: Odchozí úhrada okamžitá ... Název protistrany: Trading 212 ... Částka -5000,00 CZK",
+      receivedAt: "2026-12-09T10:00:00+01:00",
+    });
+    expect(row).toMatchObject({
+      amount: 5000,
+      direction: "out",
+      merchant: "Trading 212",
+      category: "prevod",
+      kind: "account_notice",
+    });
+  });
+
   it("returns null for unrelated mail", () => {
     expect(parseCsobEmail({ subject: "Ahoj", body: "nic tu není" })).toBeNull();
   });

@@ -1,3 +1,4 @@
+import { fillFromOther, isApplePayCsobPair, isApplePayDoubleFire, richness } from "./apple-pay/parse";
 import { isLikelyDuplicate, type ParsedEmail } from "./csob/parse";
 import type { Transaction } from "./types";
 
@@ -20,16 +21,52 @@ export function applyImport(
     if (existing) return { rows, outcome: { status: "exists", id: existing.id } };
   }
 
-  const match = rows
-    .filter((row) => {
-      if (row.duplicate_of || row.split_parent_id) return false;
-      if (rows.some((child) => child.split_parent_id === row.id)) return false;
-      return isLikelyDuplicate(row, incoming);
-    })
+  const double = rows.find((row) => !row.duplicate_of && isApplePayDoubleFire(row, incoming));
+  if (double) return { rows, outcome: { status: "exists", id: double.id } };
+
+  const openRows = rows.filter((row) => {
+    if (row.duplicate_of || row.split_parent_id) return false;
+    if (rows.some((child) => child.split_parent_id === row.id)) return false;
+    return true;
+  });
+  const cardMatch = openRows
+    .filter((row) => isLikelyDuplicate(row, incoming))
     .sort((a, b) => a.booked_at.localeCompare(b.booked_at))[0];
+  const pairMatch = openRows
+    .filter((row) => isApplePayCsobPair(row, incoming))
+    .sort(
+      (a, b) =>
+        Math.abs(Date.parse(a.booked_at) - Date.parse(incoming.booked_at)) -
+        Math.abs(Date.parse(b.booked_at) - Date.parse(incoming.booked_at)),
+    )[0];
+  const match = cardMatch ?? pairMatch;
 
   if (!match) {
     return { rows: [...rows, incoming], outcome: { status: "inserted", id: incoming.id } };
+  }
+
+  if (isApplePayCsobPair(match, incoming)) {
+    const stamp = incoming.updated_at;
+    const category = match.category ?? incoming.category;
+    if (richness(incoming) > richness(match)) {
+      const canonical = { ...fillFromOther(incoming, match, stamp), category };
+      const hidden: Transaction = { ...match, duplicate_of: incoming.id, updated_at: stamp };
+      return {
+        rows: rows.map((row) => (row.id === match.id ? hidden : row)).concat(canonical),
+        outcome: { status: "merged", id: incoming.id, duplicateOf: match.id, canonical: "new" },
+      };
+    }
+    const canonical = { ...fillFromOther(match, incoming, stamp), category };
+    const hidden: Transaction = {
+      ...incoming,
+      duplicate_of: match.id,
+      category,
+      updated_at: stamp,
+    };
+    return {
+      rows: rows.map((row) => (row.id === match.id ? canonical : row)).concat(hidden),
+      outcome: { status: "merged", id: incoming.id, duplicateOf: match.id, canonical: "existing" },
+    };
   }
 
   if (incoming.kind === "account_notice" && match.kind === "card_auth") {
@@ -74,7 +111,7 @@ export function parsedToTransaction(parsed: ParsedEmail, id: string, now = new D
     card_last4: parsed.card_last4,
     account: parsed.account,
     direction: parsed.direction,
-    category: null,
+    category: parsed.category,
     note: parsed.note,
     source: "csob_email",
     external_id: parsed.external_id,

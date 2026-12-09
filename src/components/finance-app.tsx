@@ -21,6 +21,7 @@ import {
   updateSettings,
   updateTransaction,
 } from "@/lib/actions";
+import { ensureTransferCategory } from "@/lib/categories";
 import { pragueMonthKey, queueLabel, shiftMonth } from "@/lib/format";
 import { createDemoState } from "@/lib/sample";
 import { unassignedPayments } from "@/lib/select";
@@ -111,7 +112,16 @@ export function FinanceApp() {
   }, []);
 
   useEffect(() => {
-    if (state) saveState(state);
+    if (!state) return;
+    const categories = ensureTransferCategory(state.settings.categories);
+    if (categories === state.settings.categories) {
+      saveState(state);
+      return;
+    }
+    setState({
+      ...state,
+      settings: { ...state.settings, categories, updated_at: new Date().toISOString() },
+    });
   }, [state]);
 
   useEffect(() => {
