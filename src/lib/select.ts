@@ -108,6 +108,39 @@ export function categoryReport(state: AppState, categoryId: string, month: strin
   };
 }
 
+export type CategoryBrowseRow = {
+  category: Category;
+  depth: 0 | 1;
+  monthCzk: number;
+  yearCzk: number;
+  parentLabel: string | null;
+};
+
+/** Every category for the Kategorie list. Parents include their children. Hidden rows are separate. */
+export function categoryBrowse(state: AppState, month = state.month): { visible: CategoryBrowseRow[]; hidden: CategoryBrowseRow[] } {
+  const categories = state.settings.categories;
+  const visible: CategoryBrowseRow[] = [];
+  const hidden: CategoryBrowseRow[] = [];
+  const row = (category: Category, depth: 0 | 1, parentLabel: string | null): CategoryBrowseRow => {
+    const report = categoryReport(state, category.id, month);
+    return { category, depth, monthCzk: report.monthCzk, yearCzk: report.yearCzk, parentLabel };
+  };
+  for (const root of categories.filter((item) => !item.parent_id)) {
+    const children = categories.filter((item) => item.parent_id === root.id);
+    if (root.hidden) {
+      hidden.push(row(root, 0, null));
+      for (const child of children) hidden.push(row(child, 1, root.label));
+    } else {
+      visible.push(row(root, 0, null));
+      for (const child of children) {
+        if (child.hidden) hidden.push(row(child, 1, root.label));
+        else visible.push(row(child, 1, root.label));
+      }
+    }
+  }
+  return { visible, hidden };
+}
+
 export function incomeFor(state: AppState, month = state.month): number {
   return state.incomes.find((row) => row.month === month)?.income ?? 0;
 }

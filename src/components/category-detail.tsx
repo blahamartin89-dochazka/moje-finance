@@ -18,6 +18,7 @@ export function CategoryDetail({
   onRename,
   onHidden,
   onCreate,
+  onOpenPayment,
 }: {
   state: AppState;
   category: Category;
@@ -26,6 +27,7 @@ export function CategoryDetail({
   onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
   onHidden: (id: string, hidden: boolean) => void;
   onCreate: (category: Category) => void;
+  onOpenPayment: (id: string) => void;
 }) {
   const [focus, setFocus] = useState<string | null>(null);
   const [addingChild, setAddingChild] = useState(false);
@@ -81,7 +83,12 @@ export function CategoryDetail({
           shown.map((payment) => {
             const refund = isRefund(payment, state.settings.categories);
             return (
-              <div key={payment.id} className="flex items-center gap-3 border-b border-black/[0.04] px-4 py-3 last:border-b-0">
+              <button
+                key={payment.id}
+                type="button"
+                onClick={() => onOpenPayment(payment.id)}
+                className="press flex min-h-11 w-full items-center gap-3 border-b border-black/[0.04] px-4 py-3 text-left last:border-b-0"
+              >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[16px] font-semibold">{payment.merchant || "Platba"}</span>
                   <span className="text-[13px] text-[#8e8e93]">
@@ -92,7 +99,7 @@ export function CategoryDetail({
                 <span className={`shrink-0 font-semibold tabular-nums ${refund ? "text-[#34C759]" : ""}`}>
                   {refund ? `−${formatMoney(payment.amount, payment.currency)}` : formatMoney(payment.amount, payment.currency)}
                 </span>
-              </div>
+              </button>
             );
           })
         )}

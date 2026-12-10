@@ -1,6 +1,7 @@
-export const APP_VERSION = "muj-zivot-v15";
+export const APP_VERSION = "muj-zivot-v16";
 
 export const CHANGELOG = [
+  "Platbu v kategorii jde otevřít a přesunout. V Platbách je seznam kategorií.",
   "Kategorie bez podkategorií se přiřadí hned. Novou podkategorii přidáš v detailu.",
   "U kategorie i podkategorie je víc ikon a jde změnit ikonu i barvu.",
   "Kategorie jde rozdělit na podkategorie, třeba Auto na Naftu a Opravu.",

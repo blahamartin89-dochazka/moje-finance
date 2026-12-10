@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { FileText, House, LineChart, Settings, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
+import { CategoriesScreen } from "./categories-screen";
 import { CategoryDetail } from "./category-detail";
 import { AuthScreen } from "./auth-screen";
 import { ContractsScreen } from "./contracts-screen";
@@ -41,7 +42,7 @@ import { pushState, syncWithSupabase } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
 
 type Tab = "prehled" | "platby" | "investice" | "smlouvy" | "nastaveni";
-type MoneyView = "mesic" | "priradit" | "vyplata";
+type MoneyView = "mesic" | "priradit" | "vyplata" | "kategorie";
 
 export function FinanceApp() {
   const [state, setState] = useState<AppState | null>(null);
@@ -327,19 +328,20 @@ export function FinanceApp() {
           )}
           {tab === "platby" && (
             <div>
-              <div className="sticky top-0 z-10 flex gap-1 bg-[#f2f2f7]/95 px-4 pt-[max(10px,env(safe-area-inset-top))] pb-2 backdrop-blur">
+              <div className="sticky top-0 z-10 grid grid-cols-4 gap-1 bg-[#f2f2f7]/95 px-3 pt-[max(10px,env(safe-area-inset-top))] pb-2 backdrop-blur">
                 {(
                   [
                     ["mesic", "Měsíc"],
                     ["priradit", "Přiřadit"],
                     ["vyplata", "Výplata"],
+                    ["kategorie", "Kategorie"],
                   ] as const
                 ).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => setMoneyView(id)}
-                    className={`min-h-11 flex-1 rounded-full py-2 text-[13px] font-semibold ${moneyView === id ? "bg-[#1c1c1e] text-white" : "bg-white text-[#1c1c1e]"}`}
+                    className={`flex h-11 items-center justify-center rounded-full px-0.5 text-[13px] leading-none font-semibold whitespace-nowrap ${moneyView === id ? "bg-[#1c1c1e] text-white" : "bg-white text-[#1c1c1e]"}`}
                   >
                     {label}
                     {id === "priradit" && queueCount > 0 ? ` ${queueCount}` : ""}
@@ -386,6 +388,14 @@ export function FinanceApp() {
                   state={state}
                   onMonth={changeMonth}
                   onIncome={(month, amount) => commit(setIncome(state, month, amount, now))}
+                />
+              )}
+              {moneyView === "kategorie" && (
+                <CategoriesScreen
+                  state={state}
+                  now={now}
+                  onOpen={setCategoryId}
+                  onCreate={(created) => commit(addCategory(state, created, now))}
                 />
               )}
             </div>
@@ -482,6 +492,7 @@ export function FinanceApp() {
             }
             onHidden={(id, hidden) => commit(setCategoryHidden(state, id, hidden, now))}
             onCreate={(created) => commit(addCategory(state, created, now))}
+            onOpenPayment={setEditingId}
           />
         )}
 

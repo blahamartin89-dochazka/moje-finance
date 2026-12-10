@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+import { CategoryMark } from "./category-mark";
+import { NewCategorySheet } from "./new-category-sheet";
+import { formatKc, monthHeading } from "@/lib/format";
+import { categoryBrowse, type CategoryBrowseRow } from "@/lib/select";
+import type { AppState, Category } from "@/lib/types";
+
+export function CategoriesScreen({
+  state,
+  now,
+  onOpen,
+  onCreate,
+}: {
+  state: AppState;
+  now: Date;
+  onOpen: (id: string) => void;
+  onCreate: (category: Category) => void;
+}) {
+  const browse = categoryBrowse(state);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  return (
+    <div className="px-5 pt-3 pb-8">
+      <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e]">Kategorie</h1>
+      <p className="mt-2 text-[14px] text-[#8e8e93]">{monthHeading(state.month, now)} a letošní rok</p>
+      <div className="surface mt-4 overflow-hidden">
+        {browse.visible.map((row) => (
+          <CategoryBrowseButton key={row.category.id} row={row} onOpen={onOpen} />
+        ))}
+      </div>
+      {browse.hidden.length > 0 && (
+        <div className="mt-4">
+          <button
+            type="button"
+            aria-expanded={hiddenOpen}
+            className="flex min-h-11 w-full items-center justify-between px-1 text-[15px] font-semibold text-[#8e8e93]"
+            onClick={() => setHiddenOpen((open) => !open)}
+          >
+            Skryté ({browse.hidden.length})
+            <span>{hiddenOpen ? "Skrýt" : "Ukázat"}</span>
+          </button>
+          {hiddenOpen && (
+            <div className="surface overflow-hidden">
+              {browse.hidden.map((row) => (
+                <CategoryBrowseButton key={row.category.id} row={row} onOpen={onOpen} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <button
+        type="button"
+        className="press mt-4 flex min-h-11 w-full items-center justify-center rounded-2xl bg-white text-[16px] font-semibold text-[#007AFF]"
+        onClick={() => setCreating(true)}
+      >
+        + Nová kategorie
+      </button>
+      {creating && (
+        <NewCategorySheet
+          existing={state.settings.categories}
+          onClose={() => setCreating(false)}
+          onSave={(category) => {
+            onCreate(category);
+            setCreating(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CategoryBrowseButton({ row, onOpen }: { row: CategoryBrowseRow; onOpen: (id: string) => void }) {
+  const child = row.depth === 1;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(row.category.id)}
+      className={`press flex min-h-11 w-full items-center gap-3 border-b border-black/[0.04] py-2.5 text-left last:border-b-0 ${child ? "pr-4 pl-10" : "px-4"}`}
+    >
+      {!child && <CategoryMark category={row.category} size={36} />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] font-semibold text-[#1c1c1e]">{row.category.label}</span>
+        {child && row.parentLabel && <span className="block truncate text-[12px] text-[#8e8e93]">{row.parentLabel}</span>}
+      </span>
+      <span className="shrink-0 text-right">
+        <span className="block text-[16px] font-semibold tabular-nums">{formatKc(row.monthCzk)}</span>
+        <span className="block text-[12px] text-[#8e8e93] tabular-nums">letos {formatKc(row.yearCzk)}</span>
+      </span>
+    </button>
+  );
+}

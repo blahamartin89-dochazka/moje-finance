@@ -7,7 +7,7 @@ import { queueLabel, shortPlace } from "./format";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
-import { categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
+import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
 import { ICON_GROUPS, asksForSubcategory } from "./categories";
 import { mergeCategoryLists, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
@@ -291,6 +291,31 @@ describe("subcategories", () => {
     expect(asksForSubcategory(categories, "restaurace")).toBe(false);
     expect(asksForSubcategory(categories, "domov")).toBe(false);
     expect(asksForSubcategory(categories, "prevod")).toBe(false);
+  });
+
+  it("lists empty categories and keeps hidden ones out of the visible list", () => {
+    const state = createDemoState(NOW);
+    state.month = "2026-12";
+    state.settings.categories = [
+      { id: "auto", label: "Auto", icon: "car", tint: "#fff", color: "#000" },
+      { id: "nafta", label: "Nafta", icon: "car", tint: "#fff", color: "#000", parent_id: "auto" },
+      { id: "vanoce", label: "Vánoce", icon: "gift", tint: "#fff", color: "#000" },
+      { id: "restaurace", label: "Restaurace", icon: "utensils", tint: "#fff", color: "#000", hidden: true },
+      { id: "oprava", label: "Oprava", icon: "car", tint: "#fff", color: "#000", parent_id: "auto", hidden: true },
+    ];
+    state.transactions = [
+      { ...incoming("fuel", 40, "Pumpa", "nafta", null), direction: "out" },
+      { ...incoming("plain", 10, "Poplatek", "auto", null), direction: "out" },
+      incoming("back", 5, "Kamarád", "nafta", null),
+      { ...incoming("fix", 20, "Servis", "oprava", null), direction: "out" },
+    ];
+    const browse = categoryBrowse(state, "2026-12");
+    expect(browse.visible.map((row) => [row.category.id, row.depth, row.monthCzk, row.yearCzk])).toEqual([
+      ["auto", 0, 65, 65],
+      ["nafta", 1, 35, 35],
+      ["vanoce", 0, 0, 0],
+    ]);
+    expect(browse.hidden.map((row) => row.category.id)).toEqual(["oprava", "restaurace"]);
   });
 });
 
