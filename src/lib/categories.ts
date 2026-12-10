@@ -31,7 +31,17 @@ export const CATEGORY_COLORS = [
 export const CATEGORY_ICONS: Category["icon"][] = ["bag", "utensils", "car", "home", "user", "dots", "gift", "star", "heart", "plane"];
 
 export function offeredCategories(categories: Category[]): Category[] {
-  return categories.filter((item) => !item.hidden);
+  return categories.filter((item) => !item.hidden && !item.parent_id);
+}
+
+export function childCategories(categories: Category[], parentId: string): Category[] {
+  return categories.filter((item) => !item.hidden && item.parent_id === parentId);
+}
+
+export function categoryRoot(categories: Category[], id: string | null | undefined): string | null {
+  if (!id) return null;
+  const category = categories.find((item) => item.id === id);
+  return category?.parent_id || id;
 }
 
 export function categoryId(label: string, existing: Category[]): string {

@@ -168,7 +168,7 @@ function PaymentRow({
   onOpen: (id: string) => void;
 }) {
   const category = state.settings.categories.find((item) => item.id === payment.category);
-  const refund = isRefund(payment);
+  const refund = isRefund(payment, state.settings.categories);
   const meta = [
     formatListDate(payment.booked_at, now),
     refund ? "vráceno" : payment.direction === "in" ? "Příjem" : (category?.label ?? "Nepřiřazeno"),

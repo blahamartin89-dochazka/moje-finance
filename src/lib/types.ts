@@ -10,6 +10,7 @@ export type Category = {
   tint: string;
   color: string;
   hidden?: boolean;
+  parent_id?: string | null;
 };
 
 export type Transaction = {

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CategoryMark } from "./category-mark";
 import { Button } from "./ui/button";
-import { formatKc, formatListDate, formatMoney } from "@/lib/format";
+import { formatKc, formatListDate, formatMoney, monthKeyOf } from "@/lib/format";
 import { categoryReport, isRefund } from "@/lib/select";
 import type { AppState, Category } from "@/lib/types";
 
@@ -19,12 +19,26 @@ export function CategoryDetail({
   category: Category;
   now: Date;
   onClose: () => void;
-  onRename: (label: string) => void;
-  onHidden: (hidden: boolean) => void;
+  onRename: (id: string, label: string) => void;
+  onHidden: (id: string, hidden: boolean) => void;
 }) {
+  const [focus, setFocus] = useState<string | null>(null);
   const report = categoryReport(state, category.id, state.month);
+  const children = state.settings.categories.filter((item) => item.parent_id === category.id);
   const [name, setName] = useState("");
   const [confirmHide, setConfirmHide] = useState(false);
+  const target = focus ? state.settings.categories.find((item) => item.id === focus) ?? category : category;
+  const shown = focus ? report.payments.filter((payment) => payment.category === focus) : report.payments;
+  const monthPayments = report.payments.filter((payment) => monthKeyOf(payment.booked_at) === state.month);
+  const lines = [
+    { id: category.id, label: "Bez podkategorie" },
+    ...children.map((item) => ({ id: item.id, label: item.hidden ? `${item.label} (skrytá)` : item.label })),
+  ].map((line) => {
+    const amount = monthPayments
+      .filter((payment) => payment.category === line.id && (payment.currency || "CZK").toUpperCase() === "CZK")
+      .reduce((sum, payment) => sum + (payment.direction === "in" ? -payment.amount : payment.amount), 0);
+    return { ...line, amount: Math.round(amount) };
+  }).filter((line) => line.amount !== 0 || line.id !== category.id);
 
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-[#f2f2f7] px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
@@ -42,13 +56,25 @@ export function CategoryDetail({
         <p className="mt-3 text-[13px] text-[#8e8e93]">Letos</p>
         <p className="mt-1 text-[22px] font-bold tabular-nums">{formatKc(report.yearCzk)}</p>
       </div>
-      <h2 className="mt-4 mb-1.5 px-1 text-[15px] text-[#8e8e93]">Platby</h2>
+      {children.length > 0 && (
+        <div className="mt-3 space-y-1">
+          {lines.map((line) => (
+            <button key={line.id} type="button" onClick={() => setFocus(focus === line.id ? null : line.id)} className={`flex min-h-11 w-full items-center justify-between rounded-2xl px-3 text-left ${focus === line.id ? "bg-[#e8f1ff]" : "bg-white"}`}>
+              <span className="text-[15px] font-semibold">{line.label}</span>
+              <span className="text-[15px] font-semibold tabular-nums">
+                {formatKc(line.amount)} · {report.monthCzk ? `${Math.round((line.amount / report.monthCzk) * 100)} %` : "0 %"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <h2 className="mt-4 mb-1.5 px-1 text-[15px] text-[#8e8e93]">{focus ? "Platby v podkategorii" : "Platby"}</h2>
       <div className="surface overflow-hidden">
-        {report.payments.length === 0 ? (
+        {shown.length === 0 ? (
           <p className="px-4 py-6 text-[15px] text-[#8e8e93]">Letos v téhle kategorii nic.</p>
         ) : (
-          report.payments.map((payment) => {
-            const refund = isRefund(payment);
+          shown.map((payment) => {
+            const refund = isRefund(payment, state.settings.categories);
             return (
               <div key={payment.id} className="flex items-center gap-3 border-b border-black/[0.04] px-4 py-3 last:border-b-0">
                 <span className="min-w-0 flex-1">
@@ -81,7 +107,7 @@ export function CategoryDetail({
         className="mt-3 w-full"
         onClick={() => {
           const label = name.trim();
-          if (label) onRename(label);
+          if (label) onRename(target.id, label);
         }}
       >
         Uložit název
@@ -91,8 +117,8 @@ export function CategoryDetail({
           <p className="text-[14px] text-[#8e8e93]">
             {category.hidden ? "Znovu nabízet tuhle kategorii?" : "Přestane se nabízet. Už přiřazené platby zůstanou."}
           </p>
-          <Button type="button" variant="secondary" className="w-full" onClick={() => onHidden(!category.hidden)}>
-            {category.hidden ? "Zobrazit znovu" : "Skrýt"}
+          <Button type="button" variant="secondary" className="w-full" onClick={() => onHidden(target.id, !target.hidden)}>
+            {target.hidden ? "Zobrazit znovu" : "Skrýt"}
           </Button>
           <Button type="button" variant="secondary" className="w-full" onClick={() => setConfirmHide(false)}>
             Nechat být
@@ -100,7 +126,7 @@ export function CategoryDetail({
         </div>
       ) : (
         <Button type="button" variant="secondary" className="mt-3 w-full" onClick={() => setConfirmHide(true)}>
-          {category.hidden ? "Zobrazit znovu" : "Skrýt kategorii"}
+          {target.hidden ? "Zobrazit znovu" : focus ? "Skrýt podkategorii" : "Skrýt kategorii"}
         </Button>
       )}
     </div>

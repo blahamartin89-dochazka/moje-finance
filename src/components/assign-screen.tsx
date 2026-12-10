@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { NewCategorySheet } from "./new-category-sheet";
-import { offeredCategories } from "@/lib/categories";
+import { childCategories, offeredCategories } from "@/lib/categories";
 import { SampleBadge } from "./overview-screen";
 import { formatAssignWhen, formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import { unassignedPayments } from "@/lib/select";
@@ -30,6 +30,7 @@ export function AssignScreen({
   onCreate: (category: Category) => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [parentPick, setParentPick] = useState<string | null>(null);
   const waiting = unassignedPayments(state.transactions);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [undos, setUndos] = useState<string[]>([]);
@@ -46,6 +47,7 @@ export function AssignScreen({
   useEffect(() => {
     setMode("queue");
     setStep(1);
+    setParentPick(null);
   }, [current?.id]);
 
   function beginSplit() {
@@ -129,12 +131,28 @@ export function AssignScreen({
       {mode === "queue" && current && (
         <div key={current.id} className="card-in">
           <PaymentHero payment={current} now={now} />
+          {parentPick && state.settings.categories.find((item) => item.id === parentPick) ? (
+            <SubcategoryStep
+              parent={state.settings.categories.find((item) => item.id === parentPick)!}
+              items={childCategories(state.settings.categories, parentPick)}
+              onBack={() => setParentPick(null)}
+              onPick={(categoryId) => {
+                setUndos((items) => [...items, current.id]);
+                onAssign(current.id, categoryId);
+                setParentPick(null);
+              }}
+              onNew={() => setCreating(true)}
+            />
+          ) : (
+            <>
           <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
           <CategoryGrid
             categories={offeredCategories(state.settings.categories)}
-            onPick={(categoryId) => { setUndos((items) => [...items, current.id]); onAssign(current.id, categoryId); }}
+            onPick={setParentPick}
             onNew={() => setCreating(true)}
           />
+            </>
+          )}
           <div className="mt-4 flex items-center justify-center gap-6">
             <button type="button" className="min-h-11 px-2 text-[15px] font-semibold text-[#8e8e93]" onClick={() => setSkipped((items) => [...items, current.id])}>
               Přeskočit
@@ -166,10 +184,12 @@ export function AssignScreen({
       {creating && (
         <NewCategorySheet
           existing={state.settings.categories}
+          parent={parentPick ? state.settings.categories.find((item) => item.id === parentPick) : undefined}
           onClose={() => setCreating(false)}
           onSave={(category) => {
             onCreate(category);
             setCreating(false);
+            setParentPick(null);
           }}
         />
       )}
@@ -200,6 +220,42 @@ function PaymentHero({ payment, now }: { payment: Transaction; now: Date }) {
         {who} · {via} · {formatAssignWhen(payment.booked_at, now)}
       </p>
     </section>
+  );
+}
+
+function SubcategoryStep({
+  parent,
+  items,
+  onBack,
+  onPick,
+  onNew,
+}: {
+  parent: Category;
+  items: Category[];
+  onBack: () => void;
+  onPick: (id: string) => void;
+  onNew: () => void;
+}) {
+  return (
+    <div>
+      <button type="button" className="min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={onBack}>
+        Zpět
+      </button>
+      <p className="mt-2 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Podkategorie · {parent.label}</p>
+      <div className="grid grid-cols-2 gap-3">
+        {items.map((category) => (
+          <button key={category.id} type="button" onClick={() => onPick(category.id)} className="press surface flex min-h-[88px] flex-col items-center justify-center px-3 py-3">
+            <span className="text-center text-[16px] font-semibold">{category.label}</span>
+          </button>
+        ))}
+        <button type="button" onClick={() => onPick(parent.id)} className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold">
+          Bez podkategorie
+        </button>
+        <button type="button" onClick={onNew} className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold text-[#007AFF]">
+          + Nová podkategorie
+        </button>
+      </div>
+    </div>
   );
 }
 

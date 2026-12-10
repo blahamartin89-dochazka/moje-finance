@@ -255,6 +255,27 @@ describe("income", () => {
   });
 });
 
+describe("subcategories", () => {
+  it("rolls children and their refunds into the parent", () => {
+    const state = createDemoState(NOW);
+    state.month = "2026-12";
+    state.settings.categories = [
+      { id: "auto", label: "Auto", icon: "car", tint: "#fff", color: "#000" },
+      { id: "nafta", label: "Nafta", icon: "car", tint: "#fff", color: "#000", parent_id: "auto" },
+      { id: "oprava", label: "Oprava", icon: "car", tint: "#fff", color: "#000", parent_id: "auto" },
+    ];
+    state.transactions = [
+      { ...incoming("fuel", 40, "Pumpa", "nafta", null), direction: "out" },
+      { ...incoming("fix", 10, "Servis", "oprava", null), direction: "out" },
+      { ...incoming("plain", 100, "Poplatek", "auto", null), direction: "out" },
+      incoming("back", 20, "Kamarád", "nafta", null),
+    ];
+    expect(categoryTotals(state, "2026-12")).toEqual([expect.objectContaining({ total: 130 })]);
+    expect(categoryTotals(state, "2026-12")[0]?.category.id).toBe("auto");
+    expect(incomeReceived(state, "2026-12")).toBe(0);
+  });
+});
+
 describe("categories", () => {
   it("keeps a custom category that exists on only one side", () => {
     const local = { ...settings, updated_at: "2026-12-02T00:00:00Z", categories: [...settings.categories, { id: "vanoce", label: "Vánoce", icon: "gift" as const, tint: "#fff", color: "#000" }] };
@@ -262,6 +283,11 @@ describe("categories", () => {
     const merged = mergeCategoryLists(local.categories, remote.categories);
     expect(merged.map((item) => item.id)).toEqual(expect.arrayContaining(["vanoce", "dar"]));
     expect(merged.find((item) => item.id === "dar")?.hidden).toBe(true);
+    const withParent = mergeCategoryLists(
+      [{ id: "nafta", label: "Nafta", icon: "car", tint: "#fff", color: "#000", parent_id: "auto" }],
+      [{ id: "nafta", label: "Nafta", icon: "car", tint: "#fff", color: "#000" }],
+    );
+    expect(withParent[0]?.parent_id).toBe("auto");
   });
 });
 

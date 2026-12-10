@@ -8,16 +8,19 @@ import type { Category, CategoryIcon } from "@/lib/types";
 
 export function NewCategorySheet({
   existing,
+  parent,
   onClose,
   onSave,
 }: {
   existing: Category[];
+  parent?: Category;
   onClose: () => void;
   onSave: (category: Category) => void;
 }) {
   const [name, setName] = useState("");
-  const [icon, setIcon] = useState<CategoryIcon>("gift");
-  const [colorIndex, setColorIndex] = useState(0);
+  const [icon, setIcon] = useState<CategoryIcon>(parent?.icon ?? "gift");
+  const inherited = CATEGORY_COLORS.findIndex((item) => item.color === parent?.color);
+  const [colorIndex, setColorIndex] = useState(inherited >= 0 ? inherited : 0);
   const [error, setError] = useState("");
   const palette = CATEGORY_COLORS[colorIndex] ?? CATEGORY_COLORS[0];
   const draft: Category = { id: "nova", label: name.trim() || "Nová", icon, color: palette.color, tint: palette.tint };
@@ -28,7 +31,7 @@ export function NewCategorySheet({
       setError("Napiš název.");
       return;
     }
-    onSave({ ...draft, id: categoryId(label, existing), label });
+    onSave({ ...draft, id: categoryId(label, existing), label, parent_id: parent?.id ?? null });
   }
 
   return (
@@ -36,7 +39,8 @@ export function NewCategorySheet({
       <button type="button" className="min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={onClose}>
         Zrušit
       </button>
-      <h1 className="mt-2 text-[28px] font-bold tracking-[-0.03em]">Nová kategorie</h1>
+      <h1 className="mt-2 text-[28px] font-bold tracking-[-0.03em]">{parent ? "Nová podkategorie" : "Nová kategorie"}</h1>
+      {parent && <p className="mt-1 text-[14px] text-[#8e8e93]">Patří pod {parent.label}. Ikona a barva jsou z ní.</p>}
       <label className="mt-4 block text-[13px] font-semibold text-[#8e8e93]">
         Název
         <input

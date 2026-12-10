@@ -84,7 +84,12 @@ export function mergeCategoryLists(primary: Settings["categories"], secondary: S
   for (const item of secondary) map.set(item.id, item);
   for (const item of primary) {
     const previous = map.get(item.id);
-    map.set(item.id, previous ? { ...previous, ...item, hidden: item.hidden ?? previous.hidden } : item);
+    map.set(
+      item.id,
+      previous
+        ? { ...previous, ...item, hidden: item.hidden ?? previous.hidden, parent_id: item.parent_id ?? previous.parent_id }
+        : item,
+    );
   }
   return [...map.values()];
 }

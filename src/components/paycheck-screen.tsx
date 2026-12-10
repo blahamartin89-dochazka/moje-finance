@@ -182,7 +182,7 @@ export function SettingsPanel({
       <section className="surface px-4 py-3">
         <p className="mb-2 text-[13px] font-medium text-[#8e8e93]">Kategorie</p>
         <div className="space-y-2">
-          {state.settings.categories.map((category) => (
+          {state.settings.categories.filter((category) => !category.parent_id).map((category) => (
             <CategoryName
               key={category.id}
               category={category}

@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { NewCategorySheet } from "./new-category-sheet";
-import { offeredCategories } from "@/lib/categories";
+import { childCategories, offeredCategories } from "@/lib/categories";
 import { formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import type { Category, Transaction } from "@/lib/types";
 
@@ -26,6 +26,7 @@ export function PaymentSheet({
   onCreate: (category: Category) => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [parentPick, setParentPick] = useState<string | null>(null);
   const [merchant, setMerchant] = useState("");
   const [account, setAccount] = useState("");
   const [note, setNote] = useState("");
@@ -75,17 +76,33 @@ export function PaymentSheet({
             <Input aria-label="Obchod" value={merchant} onChange={(event) => setMerchant(event.target.value)} placeholder="Obchod" />
             <Input aria-label="Účet" value={account} onChange={(event) => setAccount(event.target.value)} placeholder="Účet" />
             <Input aria-label="Poznámka" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Poznámka" />
+            {parentPick ? (
+              <div className="grid grid-cols-2 gap-2">
+                {childCategories(categories, parentPick).map((category) => (
+                  <button key={category.id} type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold" onClick={() => { if (save({ category: category.id })) onClose(); }}>
+                    {category.label}
+                  </button>
+                ))}
+                <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold" onClick={() => { if (save({ category: parentPick })) onClose(); }}>
+                  Bez podkategorie
+                </button>
+                <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
+                  + Nová podkategorie
+                </button>
+                <button type="button" className="press min-h-11 rounded-2xl px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setParentPick(null)}>
+                  Zpět
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-3 gap-2 pt-1">
               {offeredCategories(categories).map((category) => {
-                const active = payment.category === category.id;
+                const active = payment.category === category.id || payment.category && categories.find((item) => item.id === payment.category)?.parent_id === category.id;
                 return (
                   <button
                     key={category.id}
                     type="button"
-                    onClick={() => {
-                      if (save({ category: category.id })) onClose();
-                    }}
-                    className={`press flex flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
+                    onClick={() => setParentPick(category.id)}
+                    className={`press flex min-h-11 flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
                   >
                     <CategoryMark category={category} size={32} />
                     <span className="text-[12px] font-semibold text-[#1c1c1e]">{category.label}</span>
@@ -96,6 +113,7 @@ export function PaymentSheet({
                 + Nová kategorie
               </button>
             </div>
+            )}
             {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
             <Button type="button" className="w-full" onClick={() => { if (save()) onClose(); }}>
               Uložit
@@ -120,6 +138,7 @@ export function PaymentSheet({
         {creating && (
           <NewCategorySheet
             existing={categories}
+            parent={parentPick ? categories.find((item) => item.id === parentPick) : undefined}
             onClose={() => setCreating(false)}
             onSave={(category) => {
               onCreate(category);

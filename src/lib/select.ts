@@ -1,3 +1,4 @@
+import { categoryRoot } from "./categories";
 import { monthKeyOf } from "./format";
 import type { AppState, Category, Transaction } from "./types";
 
@@ -17,21 +18,28 @@ export function unassignedPayments(transactions: Transaction[]): Transaction[] {
     .sort((a, b) => b.booked_at.localeCompare(a.booked_at));
 }
 
-/** An incoming payment assigned to a spending category, such as a friend paying back lunch. */
-export function isRefund(row: Pick<Transaction, "direction" | "category">): boolean {
-  return row.direction === "in" && Boolean(row.category) && row.category !== "prevod";
+/** An incoming payment assigned to a spending category, including a subcategory. */
+export function isRefund(row: Pick<Transaction, "direction" | "category">, categories: Category[] = []): boolean {
+  if (row.direction !== "in" || !row.category) return false;
+  return categoryRoot(categories, row.category) !== "prevod";
+}
+
+function rollupId(categories: Category[], categoryId: string): string {
+  return categoryRoot(categories, categoryId) ?? categoryId;
 }
 
 export function categoryTotals(state: AppState, month = state.month): { category: Category; total: number }[] {
   const sums = new Map<string, number>();
   const parentIds = splitParents(state.transactions);
   for (const row of state.transactions) {
-    if (row.duplicate_of || parentIds.has(row.id)) continue;
-    if (!isCzk(row) || !row.category || row.category === "prevod" || monthKeyOf(row.booked_at) !== month) continue;
+    if (row.duplicate_of || parentIds.has(row.id) || !row.category) continue;
+    if (!isCzk(row) || rollupId(state.settings.categories, row.category) === "prevod" || monthKeyOf(row.booked_at) !== month) continue;
+    const bucket = rollupId(state.settings.categories, row.category);
     const sign = row.direction === "in" ? -1 : 1;
-    sums.set(row.category, (sums.get(row.category) ?? 0) + sign * row.amount);
+    sums.set(bucket, (sums.get(bucket) ?? 0) + sign * row.amount);
   }
   return state.settings.categories
+    .filter((category) => !category.parent_id)
     .map((category) => ({ category, total: Math.round(sums.get(category.id) ?? 0) }))
     .filter((item) => item.total !== 0)
     .sort((a, b) => b.total - a.total || a.category.label.localeCompare(b.category.label, "cs"));
@@ -72,10 +80,19 @@ export function recentPayments(state: AppState): Transaction[] {
     .sort((a, b) => b.booked_at.localeCompare(a.booked_at));
 }
 
+function inCategory(categories: Category[], rowCategory: string, selected: string): boolean {
+  if (rowCategory === selected) return true;
+  const selectedCategory = categories.find((item) => item.id === selected);
+  if (selectedCategory?.parent_id) return false;
+  return categories.find((item) => item.id === rowCategory)?.parent_id === selected;
+}
+
 export function categoryReport(state: AppState, categoryId: string, month: string) {
   const year = month.slice(0, 4);
   const parentIds = splitParents(state.transactions);
-  const rows = state.transactions.filter((row) => !row.duplicate_of && !parentIds.has(row.id) && row.category === categoryId);
+  const rows = state.transactions.filter(
+    (row) => !row.duplicate_of && !parentIds.has(row.id) && row.category && inCategory(state.settings.categories, row.category, categoryId),
+  );
   const sum = (list: Transaction[]) =>
     Math.round(
       list
@@ -115,9 +132,12 @@ function mentionsOwnAccount(text: string): boolean {
 }
 
 /** Incoming money that is just Martin moving his own funds. */
-export function isOwnTransfer(row: Pick<Transaction, "direction" | "category" | "merchant" | "note">): boolean {
+export function isOwnTransfer(
+  row: Pick<Transaction, "direction" | "category" | "merchant" | "note">,
+  categories: Category[] = [],
+): boolean {
   if (row.direction !== "in") return false;
-  if (row.category === "prevod") return true;
+  if (categoryRoot(categories, row.category) === "prevod") return true;
   if (OWN_NAMES.has(foldName(row.merchant ?? ""))) return true;
   const note = foldName(row.note ?? "");
   const at = note.indexOf("protistrana");
@@ -133,8 +153,8 @@ export function incomeReceived(state: AppState, month = state.month): number {
           !row.duplicate_of &&
           (row.currency || "CZK").toUpperCase() === "CZK" &&
           monthKeyOf(row.booked_at) === month &&
-          !isOwnTransfer(row) &&
-          !isRefund(row),
+          !isOwnTransfer(row, state.settings.categories) &&
+          !isRefund(row, state.settings.categories),
       )
       .reduce((sum, row) => sum + row.amount, 0),
   );

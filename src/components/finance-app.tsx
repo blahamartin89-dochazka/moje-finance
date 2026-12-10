@@ -473,14 +473,14 @@ export function FinanceApp() {
             category={state.settings.categories.find((item) => item.id === categoryId)!}
             now={now}
             onClose={() => setCategoryId(null)}
-            onRename={(label) =>
+            onRename={(id, label) =>
               commit(
                 updateSettings(state, {
-                  categories: state.settings.categories.map((item) => (item.id === categoryId ? { ...item, label } : item)),
+                  categories: state.settings.categories.map((item) => (item.id === id ? { ...item, label } : item)),
                 }, now),
               )
             }
-            onHidden={(hidden) => commit(setCategoryHidden(state, categoryId, hidden, now))}
+            onHidden={(id, hidden) => commit(setCategoryHidden(state, id, hidden, now))}
           />
         )}
 
