@@ -3,14 +3,12 @@
 import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { formatCrown, formatKc, monthHeading, pragueMonthKey } from "@/lib/format";
-import { reserveBreakdown } from "@/lib/reserve";
-import { formatPragueStamp } from "@/lib/cz-money";
-import { latestHolding, type HoldingSnapshot } from "@/lib/investments";
-import { newestSnapshot } from "@/lib/t212-tax";
+import { type HoldingSnapshot } from "@/lib/investments";
 import { categoryTotals, incomeReceived, spentInMonth, spentMeta } from "@/lib/select";
 import { useFx } from "./fx-provider";
 import { useBitcoinBook } from "./use-bitcoin";
 import { bitcoinReport } from "@/lib/crypto-trades";
+import { MoneyOverview } from "./money-overview";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -72,18 +70,6 @@ export function HomeScreen({
   const spent = spentInMonth(state, month, fx);
   const spentInfo = spentMeta(state, month, fx);
   const left = Math.round(state.settings.living_budget - spent);
-  const tradingCash = latestHolding(holdings, "hotovost_t212");
-  const akcie = newestSnapshot(holdings, "akcie");
-  const t212Cash = newestSnapshot(holdings, "hotovost_t212");
-  const krypto = newestSnapshot(holdings, "krypto");
-  const invested = (akcie?.value_czk ?? 0) + (t212Cash?.value_czk ?? 0) + (krypto?.value_czk ?? 0);
-  const updatedAt = [akcie, t212Cash, krypto]
-    .map((row) => row?.created_at)
-    .filter((value): value is string => Boolean(value))
-    .sort()
-    .at(-1);
-  const reserve = reserveBreakdown(state.settings.reserve_current, tradingCash ? tradingCash.value_czk : null, state.settings.reserve_target);
-  const reserveRatio = reserve.target > 0 ? Math.max(0, Math.min(1, reserve.total / reserve.target)) : 0;
   const bitcoin = useBitcoinBook(active && signedIn);
   const bitcoinMonth = bitcoinReport(bitcoin.trades, bitcoin.holdings, month).monthBuyCzk;
   const top = categoryTotals(state, month, fx).filter((item) => item.total !== 0).slice(0, 3);
@@ -105,7 +91,19 @@ export function HomeScreen({
         </button>
       </header>
 
-      <div className="surface overflow-hidden">
+      <MoneyOverview
+        now={now}
+        signedIn={signedIn}
+        active={active}
+        snapshots={holdings}
+        trades={bitcoin.trades}
+        cryptoHoldings={bitcoin.holdings}
+        month={month}
+        bitcoinMonthCzk={bitcoinMonth}
+        onOpenInvestice={onOpenInvestice}
+      />
+
+      <div className="surface mt-3 overflow-hidden">
         <StatButton label="Kolik přišlo" value={formatCrown(income, spentInfo.approx)} onClick={onOpenVyplata} />
         <StatButton label="Kolik utraceno" value={formatCrown(spent, spentInfo.approx)} detail={spentInfo.pending ? "kurz se načítá" : undefined} onClick={onOpenPlatby} />
         <StatButton
@@ -116,28 +114,6 @@ export function HomeScreen({
           onClick={onOpenPlatby}
         />
       </div>
-
-      <button type="button" onClick={onOpenVyplata} className="surface mt-3 w-full px-4 py-3 text-left">
-        <p className="text-[13px] font-medium text-[#8e8e93]">Rezerva</p>
-        <p className="mt-1 text-[22px] leading-none font-bold tabular-nums">
-          {formatKc(reserve.total)} z {formatKc(reserve.target)}
-        </p>
-        <span className="mt-3 block h-2 overflow-hidden rounded-full bg-[#e5e5ea]">
-          <span className="block h-full rounded-full bg-[#34C759]" style={{ width: `${reserveRatio * 100}%` }} />
-        </span>
-      </button>
-
-      <button type="button" onClick={onOpenInvestice} className="surface mt-3 w-full px-4 py-4 text-left">
-        <p className="text-[13px] font-medium text-[#8e8e93]">Investice</p>
-        <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{formatKc(invested)}</p>
-        <ul className="mt-3 space-y-1">
-          <BalanceLine label="Akcie" value={akcie?.value_czk} />
-          <BalanceLine label="Hotovost T212" value={t212Cash?.value_czk} />
-          <BalanceLine label="Krypto" value={krypto?.value_czk} />
-        </ul>
-        <p className="mt-2 text-[13px] text-[#8e8e93]">{updatedAt ? `aktualizováno ${formatPragueStamp(updatedAt)}` : "zatím nezapsáno"}</p>
-        {bitcoinMonth > 0 && <p className="mt-1 text-[13px] text-[#3a3a3c]">Bitcoin tento měsíc: {formatKc(bitcoinMonth)}</p>}
-      </button>
 
       {top.length > 0 && (
         <div className="surface mt-3 overflow-hidden">
@@ -183,11 +159,3 @@ function StatButton({
   );
 }
 
-function BalanceLine({ label, value }: { label: string; value: number | undefined }) {
-  return (
-    <li className="flex items-baseline justify-between gap-3 text-[15px]">
-      <span className="text-[#3a3a3c]">{label}</span>
-      <span className="shrink-0 font-semibold tabular-nums">{value == null ? "nezapsáno" : formatKc(value)}</span>
-    </li>
-  );
-}

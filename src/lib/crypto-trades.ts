@@ -35,6 +35,7 @@ export type BitcoinReport = {
   salesYearCzk: number;
   salesLimitCzk: number;
   holdingBtc: number;
+  holdingAsOf: string | null;
   holdingLine: string | null;
   history: HistoryYear[];
   trades: BitcoinTradeRow[];
@@ -74,6 +75,7 @@ export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], 
     salesYearCzk: roundCzk(sum(yearSells, (row) => row.price_czk)),
     salesLimitCzk: SALE_EXEMPTION_CZK,
     holdingBtc: roundBtc(snapshot.quantity + laterDelta),
+    holdingAsOf: snapshot.asOf,
     holdingLine: snapshot.asOf ? holdingLine(snapshot.asOf, snapshot.places) : null,
     history: historyYears(trades),
     trades: [...btc]
