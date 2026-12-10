@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, House, LayoutGrid, LineChart, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
+import { UpdateBusyProvider } from "./update-busy";
 import { FxProvider } from "./fx-provider";
 import { NewCategorySheet } from "./new-category-sheet";
 import { CategoriesScreen } from "./categories-screen";
@@ -42,7 +43,7 @@ import { createDemoState } from "@/lib/sample";
 import { unassignedPayments } from "@/lib/select";
 import { loadLocalOnly, loadState, saveLocalOnly, saveState } from "@/lib/storage";
 import { clearRecoveryPending, recoveryPending } from "@/lib/password";
-import { decideUpdate, RELOAD_FLAG } from "@/lib/app-update";
+import { AUTO_RELOAD_LIMIT, decideUpdate, RELOAD_ATTEMPTS, RELOAD_FLAG } from "@/lib/app-update";
 import { ensureAppConfig, getSupabase, hasSupabaseConfig } from "@/lib/supabase";
 import { pushState, syncWithSupabase } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -71,7 +72,23 @@ export function FinanceApp() {
   const [now, setNow] = useState(() => new Date());
   const stateRef = useRef<AppState | null>(null);
   const recoveryRef = useRef(false);
+  const syncingCount = useRef(0);
+  const applyUpdateRef = useRef<() => void>(() => {});
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const updateWaiting = useRef(false);
+  const [formBusy, setFormBusy] = useState(false);
+  const [syncTick, setSyncTick] = useState(0);
   stateRef.current = state;
+
+  function trackSync<T>(promise: Promise<T>): Promise<T> {
+    syncingCount.current += 1;
+    setSyncTick((count) => count + 1);
+    return promise.finally(() => {
+      syncingCount.current = Math.max(0, syncingCount.current - 1);
+      setSyncTick((count) => count + 1);
+      applyUpdateRef.current();
+    });
+  }
 
   useEffect(() => {
     const saved = loadState();
@@ -115,7 +132,7 @@ export function FinanceApp() {
         saveLocalOnly(false);
         if ((event === "INITIAL_SESSION" || event === "SIGNED_IN") && !recoveryRef.current) {
           const current = stateRef.current ?? initial;
-          void syncWithSupabase(current).then((result) => {
+          void trackSync(syncWithSupabase(current)).then((result) => {
             if (cancelled) return;
             if (result.status === "ok") setState(result.state);
             else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
@@ -131,41 +148,73 @@ export function FinanceApp() {
     };
   }, []);
 
+  const screenBusy = Boolean(
+    assigning || editingId || categoryId || newsMode || recovery || (hasSupabaseConfig() && !accountEmail && !localOnly),
+  );
+  applyUpdateRef.current = () => {
+    const decision = decideUpdate({
+      updateReady: updateWaiting.current,
+      busy: screenBusy || formBusy,
+      syncing: syncingCount.current > 0,
+      failedReloads: Number(sessionStorage.getItem(RELOAD_ATTEMPTS) || "0"),
+    });
+    if (decision === "reload") {
+      if (stateRef.current) saveState(stateRef.current);
+      const attempts = Number(sessionStorage.getItem(RELOAD_ATTEMPTS) || "0") + 1;
+      sessionStorage.setItem(RELOAD_ATTEMPTS, String(attempts));
+      sessionStorage.setItem(RELOAD_FLAG, "1");
+      registrationRef.current?.waiting?.postMessage({ type: "SKIP_WAITING" });
+      window.location.reload();
+      return;
+    }
+    setUpdateReady(decision === "chip");
+  };
+
+  useEffect(() => {
+    applyUpdateRef.current();
+  }, [screenBusy, formBusy, syncTick]);
+
   useEffect(() => {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
     const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-    if (sessionStorage.getItem(RELOAD_FLAG) === "1") sessionStorage.removeItem(RELOAD_FLAG);
-    let resumedFromCache = false;
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) resumedFromCache = true;
-    };
-    window.addEventListener("pageshow", onPageShow);
+    const justReloaded = sessionStorage.getItem(RELOAD_FLAG) === "1";
+    if (justReloaded) sessionStorage.removeItem(RELOAD_FLAG);
+    let ignoreControllerChange = justReloaded;
+    let hadController = Boolean(navigator.serviceWorker.controller);
 
-    const showChip = () => {
-      const decision = decideUpdate({
-        updateReady: true,
-        userHasInteracted: true,
-        alreadyReloaded: false,
-        resumedFromCache,
-      });
-      if (decision === "chip") setUpdateReady(true);
+    const markReady = () => {
+      updateWaiting.current = true;
+      applyUpdateRef.current();
     };
-
-    let registration: ServiceWorkerRegistration | undefined;
     const watch = (worker: ServiceWorker | null) => {
       worker?.addEventListener("statechange", () => {
-        const controller = navigator.serviceWorker.controller;
-        const waiting = worker.state === "installed" && controller;
-        const activatedBeside = worker.state === "activated" && controller && controller !== worker;
-        if (waiting || activatedBeside) showChip();
+        if (worker.state === "installed" || worker.state === "activated") {
+          if (navigator.serviceWorker.controller) markReady();
+        }
       });
     };
+    const onController = () => {
+      if (ignoreControllerChange) {
+        ignoreControllerChange = false;
+        hadController = true;
+        return;
+      }
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      markReady();
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", onController);
 
     void navigator.serviceWorker
       .register(`${base}/sw.js`, { scope: `${base}/`, updateViaCache: "none" })
       .then((next) => {
-        registration = next;
-        if (next.waiting && navigator.serviceWorker.controller) showChip();
+        registrationRef.current = next;
+        const attempts = Number(sessionStorage.getItem(RELOAD_ATTEMPTS) || "0");
+        if (!next.waiting) sessionStorage.removeItem(RELOAD_ATTEMPTS);
+        else if (justReloaded && attempts >= AUTO_RELOAD_LIMIT) setUpdateReady(true);
+        else if (navigator.serviceWorker.controller) markReady();
         next.addEventListener("updatefound", () => watch(next.installing));
         return next.update();
       })
@@ -173,11 +222,18 @@ export function FinanceApp() {
 
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      void registration?.update().catch(() => undefined);
+      const registration = registrationRef.current;
+      void registration
+        ?.update()
+        .then(() => {
+          if (registration?.waiting) markReady();
+          else applyUpdateRef.current();
+        })
+        .catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      window.removeEventListener("pageshow", onPageShow);
+      navigator.serviceWorker.removeEventListener("controllerchange", onController);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
@@ -218,7 +274,7 @@ export function FinanceApp() {
       if (document.visibilityState === "hidden") return;
       const current = stateRef.current;
       if (!current || current.demo) return;
-      void syncWithSupabase(current).then((result) => {
+      void trackSync(syncWithSupabase(current)).then((result) => {
         if (result.status === "ok") setState(result.state);
       });
     };
@@ -246,7 +302,7 @@ export function FinanceApp() {
     setState(next);
     if (!accountEmail || next.demo) return;
     const snapshot = next;
-    void pushState(snapshot).then((result) => {
+    void trackSync(pushState(snapshot)).then((result) => {
       if (result.status === "ok") {
         const pushed = new Set(snapshot.pendingDeletes);
         setState((current) => {
@@ -314,7 +370,7 @@ export function FinanceApp() {
     setRecoveryFailed(false);
     const current = stateRef.current;
     if (!current) return;
-    void syncWithSupabase(current).then((result) => {
+    void trackSync(syncWithSupabase(current)).then((result) => {
       if (result.status === "ok") setState(result.state);
       else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
     });
@@ -346,6 +402,7 @@ export function FinanceApp() {
   const newsItems = newsMode === "all" ? CHANGELOG : freshNews;
 
   return (
+    <UpdateBusyProvider onChange={setFormBusy}>
     <FxProvider transactions={state.transactions}>
     <div className="min-h-dvh bg-[#e4e4e9] text-[#1c1c1e]" data-hide-amounts={hideAmounts ? "1" : "0"}>
       <div className="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col bg-[#f2f2f7]">
@@ -386,7 +443,7 @@ export function FinanceApp() {
               onRefresh={() => {
                 const current = stateRef.current;
                 if (!current) return;
-                void syncWithSupabase(current).then((result) => {
+                void trackSync(syncWithSupabase(current)).then((result) => {
                   if (result.status === "ok") setState(result.state);
                   else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
                 });
@@ -677,6 +734,7 @@ export function FinanceApp() {
       </div>
     </div>
     </FxProvider>
+    </UpdateBusyProvider>
   );
 }
 

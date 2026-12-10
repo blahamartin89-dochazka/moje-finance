@@ -2,27 +2,21 @@ import { describe, expect, it } from "vitest";
 import { decideUpdate } from "./app-update";
 
 describe("app update", () => {
-  it("reloads only on a cold start before the first tap", () => {
-    expect(
-      decideUpdate({ updateReady: true, userHasInteracted: false, alreadyReloaded: false, resumedFromCache: false }),
-    ).toBe("reload");
+  it("reloads as soon as an update is ready and the screen is idle", () => {
+    expect(decideUpdate({ updateReady: true, busy: false, syncing: false, failedReloads: 0 })).toBe("reload");
   });
 
-  it("never reloads while the app is in use, after a reload, or when restored", () => {
-    expect(
-      decideUpdate({ updateReady: true, userHasInteracted: true, alreadyReloaded: false, resumedFromCache: false }),
-    ).toBe("chip");
-    expect(
-      decideUpdate({ updateReady: true, userHasInteracted: false, alreadyReloaded: true, resumedFromCache: false }),
-    ).toBe("chip");
-    expect(
-      decideUpdate({ updateReady: true, userHasInteracted: false, alreadyReloaded: false, resumedFromCache: true }),
-    ).toBe("chip");
+  it("waits while a form is open or a sync is running", () => {
+    expect(decideUpdate({ updateReady: true, busy: true, syncing: false, failedReloads: 0 })).toBe("wait");
+    expect(decideUpdate({ updateReady: true, busy: false, syncing: true, failedReloads: 0 })).toBe("wait");
+  });
+
+  it("offers the button only after automatic reloads keep failing", () => {
+    expect(decideUpdate({ updateReady: true, busy: false, syncing: false, failedReloads: 2 })).toBe("chip");
+    expect(decideUpdate({ updateReady: true, busy: true, syncing: false, failedReloads: 2 })).toBe("chip");
   });
 
   it("does nothing when there is no update", () => {
-    expect(
-      decideUpdate({ updateReady: false, userHasInteracted: false, alreadyReloaded: false, resumedFromCache: false }),
-    ).toBe("none");
+    expect(decideUpdate({ updateReady: false, busy: false, syncing: false, failedReloads: 0 })).toBe("none");
   });
 });

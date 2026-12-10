@@ -1,4 +1,4 @@
-const CACHE = "muj-zivot-v21";
+const CACHE = "muj-zivot-v22";
 const BASE = "/moje-finance";
 const NETWORK_TIMEOUT_MS = 4000;
 
@@ -12,8 +12,13 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+      await self.clients.claim();
     })(),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("fetch", (event) => {

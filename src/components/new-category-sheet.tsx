@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useHoldUpdate } from "./update-busy";
 import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
 import { Button } from "./ui/button";
@@ -18,6 +19,7 @@ export function NewCategorySheet({
   onClose: () => void;
   onSave: (category: Category, child?: Category) => void;
 }) {
+  useHoldUpdate("nova-kategorie");
   const [name, setName] = useState("");
   const [childName, setChildName] = useState("");
   const [icon, setIcon] = useState<CategoryIcon>(parent?.icon ?? "gift");
