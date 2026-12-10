@@ -26,6 +26,7 @@ export function PaymentSheet({
   const [note, setNote] = useState("");
   const [amountText, setAmountText] = useState("");
   const [armed, setArmed] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!payment) return;
@@ -34,12 +35,18 @@ export function PaymentSheet({
     setNote(payment.note ?? "");
     setAmountText(String(Math.round(payment.amount)));
     setArmed(false);
+    setError("");
   }, [payment]);
 
   const amount = parseMoney(amountText);
 
-  function save(extra: { category?: string | null } = {}) {
-    if (!payment || amount == null || amount <= 0) return;
+  function save(extra: { category?: string | null } = {}): boolean {
+    if (!payment) return false;
+    if (amount == null || amount <= 0) {
+      setError("Částka musí být větší než nula.");
+      return false;
+    }
+    setError("");
     onSave(payment.id, {
       amount,
       merchant: merchant.trim() || null,
@@ -47,6 +54,7 @@ export function PaymentSheet({
       note: note.trim() || null,
       ...extra,
     });
+    return true;
   }
 
   return (
@@ -70,8 +78,7 @@ export function PaymentSheet({
                     key={category.id}
                     type="button"
                     onClick={() => {
-                      save({ category: category.id });
-                      onClose();
+                      if (save({ category: category.id })) onClose();
                     }}
                     className={`press flex flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
                   >
@@ -81,7 +88,8 @@ export function PaymentSheet({
                 );
               })}
             </div>
-            <Button type="button" className="w-full" onClick={() => { save(); onClose(); }}>
+            {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
+            <Button type="button" className="w-full" onClick={() => { if (save()) onClose(); }}>
               Uložit
             </Button>
             <Button

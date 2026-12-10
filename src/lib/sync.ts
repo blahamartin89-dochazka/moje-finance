@@ -27,18 +27,28 @@ export function normalizeTransaction(row: Transaction): Transaction {
     external_id: row.external_id ?? null,
     split_parent_id: row.split_parent_id ?? null,
     duplicate_of: row.duplicate_of ?? null,
+    possible_duplicate_of: row.possible_duplicate_of ?? null,
     kind: row.kind ?? null,
     subject: row.subject ?? null,
+    client_updated_at: row.client_updated_at ?? null,
     user_id: row.user_id ?? null,
   };
+}
+
+function editStamp(row: Transaction): string {
+  return row.client_updated_at || "";
 }
 
 export function mergeTransactions(
   local: Transaction[],
   remote: Transaction[],
   pendingDeletes: string[],
+  dirtyIds: string[] = [],
+  unmergedIds: string[] = [],
 ): Transaction[] {
   const deleted = new Set(pendingDeletes);
+  const dirty = new Set(dirtyIds);
+  const unmerged = new Set(unmergedIds);
   const map = new Map<string, Transaction>();
   for (const row of remote) {
     if (!deleted.has(row.id)) map.set(row.id, normalizeTransaction(row));
@@ -46,7 +56,15 @@ export function mergeTransactions(
   for (const row of local) {
     if (deleted.has(row.id)) continue;
     const other = map.get(row.id);
-    if (!other || row.updated_at >= other.updated_at) map.set(row.id, normalizeTransaction(row));
+    if (!other) {
+      map.set(row.id, normalizeTransaction(row));
+      continue;
+    }
+    if (!dirty.has(row.id)) continue;
+    const localWins = editStamp(row) >= editStamp(other);
+    const chosen = normalizeTransaction(localWins ? row : other);
+    if (other.duplicate_of && !unmerged.has(row.id)) chosen.duplicate_of = other.duplicate_of;
+    map.set(row.id, chosen);
   }
   return [...map.values()];
 }
@@ -137,6 +155,8 @@ export async function syncWithSupabase(state: AppState): Promise<SyncResult> {
           },
           incomes: remoteIncomes,
           pendingDeletes: [],
+          dirtyIds: [],
+          unmergedIds: [],
           month: state.month || pragueMonthKey(new Date()),
         },
       };
@@ -145,7 +165,7 @@ export async function syncWithSupabase(state: AppState): Promise<SyncResult> {
     const next: AppState = {
       ...state,
       demo: false,
-      transactions: mergeTransactions(state.transactions, remoteTx, state.pendingDeletes).map((row) => ({
+      transactions: mergeTransactions(state.transactions, remoteTx, state.pendingDeletes, state.dirtyIds ?? [], state.unmergedIds ?? []).map((row) => ({
         ...row,
         user_id: userId,
       })),
@@ -154,7 +174,7 @@ export async function syncWithSupabase(state: AppState): Promise<SyncResult> {
     };
     const pushed = await pushState(next);
     if (pushed.status !== "ok") return pushed;
-    return { status: "ok", state: { ...next, pendingDeletes: [] } };
+    return { status: "ok", state: pushed.state };
   } catch (error) {
     return { status: "offline", message: error instanceof Error ? error.message : "offline" };
   }
@@ -166,9 +186,11 @@ export async function pushState(state: AppState): Promise<SyncResult> {
   try {
     const userId = await currentUserId();
     if (!userId) return { status: "denied" };
-    if (state.transactions.length) {
+    const dirty = new Set(state.dirtyIds ?? []);
+    const changed = state.transactions.filter((row) => dirty.has(row.id));
+    if (changed.length) {
       const upsert = await supabase.from("finance_transactions").upsert(
-        state.transactions.map((row) => ({ ...normalizeTransaction(row), user_id: userId })),
+        changed.map((row) => ({ ...normalizeTransaction(row), user_id: userId })),
       );
       if (upsert.error) return { status: "offline", message: upsert.error.message };
     }
@@ -187,7 +209,7 @@ export async function pushState(state: AppState): Promise<SyncResult> {
       const removed = await supabase.from("finance_transactions").delete().eq("id", id);
       if (removed.error) return { status: "offline", message: removed.error.message };
     }
-    return { status: "ok", state: { ...state, pendingDeletes: [] } };
+    return { status: "ok", state: { ...state, pendingDeletes: [], dirtyIds: [], unmergedIds: [] } };
   } catch (error) {
     return { status: "offline", message: error instanceof Error ? error.message : "offline" };
   }

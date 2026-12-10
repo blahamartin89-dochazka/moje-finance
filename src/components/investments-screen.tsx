@@ -217,19 +217,23 @@ export function InvestmentsScreen({
         </div>
       </section>
 
-      <section className={`surface px-4 py-4 ${report.saleWarning === "ok" ? "" : "ring-2 ring-[#ff3b30]"}`}>
-        <h2 className="text-[17px] font-semibold">Prodeje letos</h2>
-        <p className="mt-1 text-[22px] font-bold tabular-nums">{formatKc(report.salesCzk)}</p>
-        <p className="mt-1 text-[13px] leading-5 text-[#8e8e93]">
-          Limit osvobození je 100&nbsp;000&nbsp;Kč. Příjem z Anycoinu v korunách. Hotovost na Trading 212 se sem nepočítá.
-        </p>
-        {report.saleWarning === "blizko" && (
-          <p className="mt-2 text-[14px] font-semibold text-[#c93400]">Blížíš se k limitu 100&nbsp;000&nbsp;Kč.</p>
-        )}
-        {report.saleWarning === "pres" && (
-          <p className="mt-2 text-[14px] font-semibold text-[#ff3b30]">Přes limit 100&nbsp;000&nbsp;Kč. Prodeje už nemusí být osvobozené.</p>
-        )}
-      </section>
+      <details className="surface mt-3 px-4 py-4">
+        <summary className="min-h-11 cursor-pointer text-[17px] font-semibold">Podklady pro daně</summary>
+        <div className={`mt-3 rounded-2xl px-1 py-2 ${report.saleWarning === "ok" ? "" : "ring-2 ring-[#ff3b30]"}`}>
+          <h2 className="text-[17px] font-semibold">Limit 100 000 Kč</h2>
+          <p className="mt-1 text-[15px] font-semibold tabular-nums">Krypto letos: {formatKc(report.salesCzk)}</p>
+          <p className="mt-1 text-[13px] leading-5 text-[#8e8e93]">
+            Jeden limit pro prodeje. Krypto je příjem z Anycoinu. Cenné papíry jsou níž, jen prodeje bez splněného časového testu. Hotovost na Trading 212 se sem nepočítá.
+          </p>
+          {report.saleWarning === "blizko" && (
+            <p className="mt-2 text-[14px] font-semibold text-[#c93400]">Krypto se blíží k limitu 100 000 Kč.</p>
+          )}
+          {report.saleWarning === "pres" && (
+            <p className="mt-2 text-[14px] font-semibold text-[#ff3b30]">Krypto je přes limit 100 000 Kč.</p>
+          )}
+        </div>
+        <T212TaxSection signedIn={signedIn} active={active} reloadKey={reloadKey} embedded />
+      </details>
 
       <section className="surface mt-3 px-4 py-4">
         <h2 className="text-[17px] font-semibold">Zapsat stav</h2>
@@ -274,7 +278,6 @@ export function InvestmentsScreen({
         {formMessage && <p className="mt-2 text-[13px] text-[#8e8e93]">{formMessage}</p>}
       </section>
 
-      <T212TaxSection signedIn={signedIn} active={active} reloadKey={reloadKey} />
     </div>
   );
 }

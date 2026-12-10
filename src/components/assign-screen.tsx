@@ -15,6 +15,7 @@ export function AssignScreen({
   onSplit,
   onAdd,
   onEdit,
+  onUndo,
 }: {
   state: AppState;
   now: Date;
@@ -22,8 +23,12 @@ export function AssignScreen({
   onSplit: (id: string, part1: number, category1: string, category2: string) => void;
   onAdd: (amount: number, categoryId: string) => void;
   onEdit: (id: string) => void;
+  onUndo: (id: string) => void;
 }) {
-  const queue = unassignedPayments(state.transactions);
+  const waiting = unassignedPayments(state.transactions);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [undos, setUndos] = useState<string[]>([]);
+  const queue = waiting.filter((payment) => !skipped.includes(payment.id));
   const current = queue[0] ?? null;
   const [mode, setMode] = useState<"queue" | "split" | "add">("queue");
   const [step, setStep] = useState<1 | 2>(1);
@@ -38,11 +43,9 @@ export function AssignScreen({
     setStep(1);
   }, [current?.id]);
 
-  function beginSplit(payment: Transaction) {
-    const half = Math.round(payment.amount / 2);
-    const first = Math.min(Math.max(1, half), payment.amount - 1);
-    setPart(first);
-    setPartText(String(first));
+  function beginSplit() {
+    setPart(0);
+    setPartText("");
     setFirstCat(null);
     setStep(1);
     setMode("split");
@@ -63,9 +66,10 @@ export function AssignScreen({
             type="button"
             aria-label="Přidat hotovost"
             onClick={beginAdd}
-            className="press grid h-9 w-9 place-items-center rounded-full bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_rgba(16,24,40,0.06)]"
+            className="press flex h-11 items-center gap-1 rounded-full bg-white px-3 text-[#1c1c1e] shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_rgba(16,24,40,0.06)]"
           >
             <Plus size={20} />
+            <span className="text-[15px] font-semibold">Hotovost</span>
           </button>
           {state.demo && <SampleBadge />}
         </div>
@@ -121,10 +125,25 @@ export function AssignScreen({
         <div key={current.id} className="card-in">
           <PaymentHero payment={current} now={now} />
           <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
-          <CategoryGrid categories={state.settings.categories} onPick={(categoryId) => onAssign(current.id, categoryId)} />
-          <div className="mt-4 flex items-center justify-center gap-8">
+          <CategoryGrid categories={state.settings.categories} onPick={(categoryId) => { setUndos((items) => [...items, current.id]); onAssign(current.id, categoryId); }} />
+          <div className="mt-4 flex items-center justify-center gap-6">
+            <button type="button" className="min-h-11 px-2 text-[15px] font-semibold text-[#8e8e93]" onClick={() => setSkipped((items) => [...items, current.id])}>
+              Přeskočit
+            </button>
+            <button
+              type="button"
+              className="min-h-11 px-2 text-[15px] font-semibold text-[#007AFF] disabled:opacity-40"
+              disabled={undos.length === 0}
+              onClick={() => {
+                const id = undos[undos.length - 1];
+                setUndos((items) => items.slice(0, -1));
+                if (id) onUndo(id);
+              }}
+            >
+              Vrátit
+            </button>
             {current.amount >= 2 && (
-              <button type="button" className="text-[15px] font-semibold text-[#007AFF]" onClick={() => beginSplit(current)}>
+              <button type="button" className="min-h-11 px-2 text-[15px] font-semibold text-[#007AFF]" onClick={() => beginSplit()}>
                 Rozdělit
               </button>
             )}

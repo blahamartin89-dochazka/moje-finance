@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { latestHolding } from "@/lib/investments";
+import { getSupabase, hasSupabaseConfig } from "@/lib/supabase";
+import { reserveBreakdown } from "@/lib/reserve";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IphoneLink } from "./iphone-link";
 import { SampleBadge } from "./overview-screen";
@@ -8,13 +11,13 @@ import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { allocatePaycheck, allocationNote } from "@/lib/allocate";
 import { formatKc, monthTitle, parseMoney } from "@/lib/format";
-import { incomeFor } from "@/lib/select";
-import { hasSupabaseConfig } from "@/lib/supabase";
+import { incomeFor, incomeReceived } from "@/lib/select";
 import type { AppState, Category, Settings } from "@/lib/types";
 
 const ROWS = [
   { key: "fixed", label: "Pevné platby", dot: "#8e8e93" },
   { key: "living", label: "Na život", dot: "#007AFF" },
+  { key: "credit", label: "Kreditka", dot: "#ff3b30" },
   { key: "reserve", label: "Rezerva", dot: "#34C759" },
   { key: "invest", label: "Investice", dot: "#AF52DE" },
 ] as const;
@@ -28,12 +31,35 @@ export function PaycheckScreen({
   onMonth: (delta: number) => void;
   onIncome: (month: string, amount: number) => void;
 }) {
-  const income = incomeFor(state);
-  const allocation = allocatePaycheck(income, state.settings);
+  const [tradingCash, setTradingCash] = useState<number | null>(null);
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    void supabase
+      .from("finance_holdings_snapshots")
+      .select("kind,taken_at,value_czk,created_at")
+      .then(({ data }) => {
+        const row = latestHolding(
+          ((data ?? []) as Array<{ kind: string; taken_at: string; value_czk: number | string; created_at: string }>).map((item) => ({
+            ...item,
+            value_czk: Number(item.value_czk) || 0,
+            taken_at: String(item.taken_at).slice(0, 10),
+          })),
+          "hotovost_t212",
+        );
+        setTradingCash(row ? row.value_czk : null);
+      });
+  }, [state.month]);
+  const typed = incomeFor(state);
+  const received = incomeReceived(state);
+  const income = typed > 0 ? typed : received;
+  const reserve = reserveBreakdown(state.settings.reserve_current, tradingCash, state.settings.reserve_target);
+  const allocation = allocatePaycheck(income, { ...state.settings, reserve_current: reserve.total });
   const year = state.month.slice(0, 4);
   const amounts = {
     fixed: allocation.fixed,
     living: allocation.living,
+    credit: allocation.credit,
     reserve: allocation.reserve,
     invest: allocation.invest,
   };
@@ -44,13 +70,13 @@ export function PaycheckScreen({
         <div>
           <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e]">Výplata</h1>
           <div className="mt-2 flex items-center">
-            <button type="button" aria-label="Předchozí měsíc" className="press grid h-8 w-8 place-items-center text-[#8e8e93]" onClick={() => onMonth(-1)}>
+            <button type="button" aria-label="Předchozí měsíc" className="press grid h-11 w-11 place-items-center text-[#8e8e93]" onClick={() => onMonth(-1)}>
               <ChevronLeft size={18} />
             </button>
             <span className="text-[14px] text-[#8e8e93]">
               {monthTitle(state.month).toLowerCase()} {year}
             </span>
-            <button type="button" aria-label="Další měsíc" className="press grid h-8 w-8 place-items-center text-[#8e8e93]" onClick={() => onMonth(1)}>
+            <button type="button" aria-label="Další měsíc" className="press grid h-11 w-11 place-items-center text-[#8e8e93]" onClick={() => onMonth(1)}>
               <ChevronRight size={18} />
             </button>
           </div>
@@ -70,6 +96,7 @@ export function PaycheckScreen({
           />
           <span className="text-[22px] font-medium text-[#8e8e93]">Kč</span>
         </div>
+        {received > 0 && <p className="mt-2 text-[13px] text-[#8e8e93]">Z plateb přišlo {formatKc(received)}.</p>}
       </section>
 
       <section className="surface mt-3 overflow-hidden">
@@ -83,7 +110,7 @@ export function PaycheckScreen({
       </section>
 
       <p className="mt-3 px-1 text-[13px] leading-5 text-[#8e8e93]">
-        {allocationNote(allocation, state.settings)}
+        Rezerva je {formatKc(reserve.total)} ({reserve.includes}). {allocationNote(allocation, state.settings)}
         {state.demo ? " Částky si později nastavíš." : ""}
       </p>
 
@@ -129,8 +156,9 @@ export function SettingsPanel({
   accountEmail: string | null;
   onLogout: () => void;
 }) {
-  const [subject, setSubject] = useState("Moje info - Platba kartou");
+  const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [freshArmed, setFreshArmed] = useState(false);
 
@@ -159,6 +187,12 @@ export function SettingsPanel({
       </section>
 
       <section className="surface space-y-3 px-4 py-4">
+        <button type="button" className="flex min-h-11 w-full items-center justify-between text-left text-[15px] font-semibold" onClick={() => setImportOpen((open) => !open)}>
+          Import a napojení
+          <span className="text-[13px] font-medium text-[#8e8e93]">{importOpen ? "Skrýt" : "Zobrazit"}</span>
+        </button>
+        {importOpen && (
+          <div className="space-y-3">
         <p className="text-[15px] font-semibold text-[#1c1c1e]">Vložit e-mail z ČSOB</p>
         <Input aria-label="Předmět" value={subject} onChange={(event) => setSubject(event.target.value)} />
         <textarea
@@ -180,9 +214,10 @@ export function SettingsPanel({
           Načíst platbu
         </Button>
         {importMessage && <p className="text-[13px] text-[#8e8e93]">{importMessage}</p>}
+        <IphoneLink signedIn={Boolean(accountEmail)} />
+          </div>
+        )}
       </section>
-
-      <IphoneLink signedIn={Boolean(accountEmail)} />
 
       <section className="surface space-y-3 px-4 py-4">
         <p className="text-[15px] font-semibold text-[#1c1c1e]">Účet</p>

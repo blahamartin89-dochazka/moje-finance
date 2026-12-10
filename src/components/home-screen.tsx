@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatKc, formatMoney } from "@/lib/format";
+import { formatKc, formatMoney, pragueMonthKey } from "@/lib/format";
+import { reserveBreakdown } from "@/lib/reserve";
 import { buildInvestments, latestHolding, type HoldingSnapshot } from "@/lib/investments";
 import { foreignSpending, spentInMonth, unassignedPayments } from "@/lib/select";
 import { getSupabase } from "@/lib/supabase";
@@ -15,12 +16,16 @@ export function HomeScreen({
   signedIn,
   active,
   onOpen,
+  hideAmounts,
+  onToggleAmounts,
 }: {
   state: AppState;
   now: Date;
   signedIn: boolean;
   active: boolean;
   onOpen: (target: "penize" | "priradit" | "investice" | "smlouvy" | "nastaveni") => void;
+  hideAmounts: boolean;
+  onToggleAmounts: () => void;
 }) {
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [contractCount, setContractCount] = useState(0);
@@ -90,23 +95,27 @@ export function HomeScreen({
     };
   }, [active, signedIn, state, now]);
 
-  const spent = spentInMonth(state);
-  const foreign = foreignSpending(state);
+  const currentMonth = pragueMonthKey(now);
+  const spent = spentInMonth(state, currentMonth);
+  const foreign = foreignSpending(state, currentMonth);
   const left = Math.round(state.settings.living_budget - spent);
   const queue = unassignedPayments(state.transactions).length;
   const investments = buildInvestments(state.transactions, now);
-  const reserve = state.settings.reserve_current;
-  const target = state.settings.reserve_target;
   const tradingCash = latestHolding(holdings, "hotovost_t212");
   const akcie = latestHolding(holdings, "akcie");
-  const reserveShown = tradingCash ? tradingCash.value_czk + reserve : reserve;
-  const reserveRatio = target > 0 ? Math.max(0, Math.min(1, reserveShown / target)) : 0;
+  const reserve = reserveBreakdown(state.settings.reserve_current, tradingCash ? tradingCash.value_czk : null, state.settings.reserve_target);
+  const reserveRatio = reserve.target > 0 ? Math.max(0, Math.min(1, reserve.total / reserve.target)) : 0;
 
   return (
     <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
       <header className="mb-5">
         <p className="text-[13px] font-medium text-[#8e8e93]">Můj život</p>
-        <h1 className="mt-1 text-[34px] leading-none font-bold tracking-[-0.03em]">Přehled</h1>
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em]">Přehled</h1>
+          <button type="button" className="min-h-11 rounded-full px-3 text-[15px] font-semibold text-[#007AFF]" onClick={onToggleAmounts}>
+            {hideAmounts ? "Zobrazit částky" : "Skrýt částky"}
+          </button>
+        </div>
       </header>
 
       <button type="button" onClick={() => onOpen("penize")} className="surface mb-3 w-full px-4 py-4 text-left">
@@ -137,14 +146,16 @@ export function HomeScreen({
             <p key={bucket.id} className="flex justify-between gap-3 text-[15px]">
               <span>{bucket.label}</span>
               <span className="font-semibold tabular-nums">
-                {moneyList(bucket.thisMonth)} · letos {moneyList(bucket.yearToDate)}
+                <span className="block">měsíc {moneyList(bucket.thisMonth)}</span>
+                <span className="block">letos {moneyList(bucket.yearToDate)}</span>
               </span>
             </p>
           ))}
           <p className="flex justify-between gap-3 text-[15px]">
             <span className="min-w-0">{investments.cashDeposits.label}</span>
             <span className="shrink-0 text-right font-semibold tabular-nums">
-              {moneyList(investments.cashDeposits.thisMonth)} · letos {moneyList(investments.cashDeposits.yearToDate)}
+              <span className="block">měsíc {moneyList(investments.cashDeposits.thisMonth)}</span>
+              <span className="block">letos {moneyList(investments.cashDeposits.yearToDate)}</span>
             </span>
           </p>
           <p className="flex justify-between gap-3 text-[15px]">
@@ -168,11 +179,12 @@ export function HomeScreen({
       <button type="button" onClick={() => onOpen("nastaveni")} className="surface mb-3 w-full px-4 py-4 text-left">
         <p className="text-[13px] font-medium text-[#8e8e93]">Rezerva</p>
         <p className="mt-1 text-[17px] font-semibold tabular-nums">
-          {formatKc(reserveShown)} z {formatKc(target)}
+          {formatKc(reserve.total)} z {formatKc(reserve.target)}
         </p>
+        <p className="mt-1 text-[14px] text-[#3a3a3c]">Zahrnuje {reserve.includes}.</p>
         {tradingCash ? (
           <p className="mt-1 text-[14px] text-[#3a3a3c]">
-            Hotovost Trading 212 {formatKc(tradingCash.value_czk)} k {formatYmd(tradingCash.taken_at)} · ostatní {formatKc(reserve)}
+            Hotovost Trading 212 {formatKc(tradingCash.value_czk)} k {formatYmd(tradingCash.taken_at)} · ostatní {formatKc(reserve.other)}
           </p>
         ) : (
           <p className="mt-1 text-[14px] text-[#8e8e93]">Doplň hotovost na Trading 212 v Investicích.</p>

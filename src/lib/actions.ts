@@ -5,13 +5,19 @@ import { createDemoState } from "./sample";
 import type { AppState, Settings, Transaction } from "./types";
 
 function touch(row: Transaction, patch: Partial<Transaction>, now: Date): Transaction {
-  return { ...row, ...patch, updated_at: now.toISOString() };
+  const stamp = now.toISOString();
+  return { ...row, ...patch, updated_at: stamp, client_updated_at: stamp };
+}
+
+function dirty(state: AppState, ids: string[]): string[] {
+  return [...new Set([...(state.dirtyIds ?? []), ...ids])];
 }
 
 export function assignCategory(state: AppState, id: string, categoryId: string, now = new Date()): AppState {
   return {
     ...state,
     demo: false,
+    dirtyIds: dirty(state, [id]),
     transactions: state.transactions.map((row) =>
       row.id === id ? touch(row, { category: categoryId }, now) : row,
     ),
@@ -43,14 +49,16 @@ export function splitTransaction(
     external_id: null,
     created_at: stamp,
     updated_at: stamp,
+    client_updated_at: stamp,
   });
+  const children = [child(first, category1), child(second, category2)];
   return {
     ...state,
     demo: false,
+    dirtyIds: dirty(state, [id, ...children.map((row) => row.id)]),
     transactions: [
       ...state.transactions.map((row) => (row.id === id ? touch(row, { category: null }, now) : row)),
-      child(first, category1),
-      child(second, category2),
+      ...children,
     ],
   };
 }
@@ -78,8 +86,9 @@ export function addCash(state: AppState, amount: number, categoryId: string, now
     subject: null,
     created_at: stamp,
     updated_at: stamp,
+    client_updated_at: stamp,
   };
-  return { ...state, demo: false, transactions: [row, ...state.transactions] };
+  return { ...state, demo: false, dirtyIds: dirty(state, [row.id]), transactions: [row, ...state.transactions] };
 }
 
 export function updateTransaction(
@@ -91,6 +100,7 @@ export function updateTransaction(
   return {
     ...state,
     demo: false,
+    dirtyIds: dirty(state, [id]),
     transactions: state.transactions.map((row) => (row.id === id ? touch(row, patch, now) : row)),
   };
 }
@@ -106,6 +116,7 @@ export function deleteTransaction(state: AppState, id: string): AppState {
     demo: false,
     transactions: state.transactions.filter((row) => !ids.has(row.id)),
     pendingDeletes: [...state.pendingDeletes, ...ids],
+    dirtyIds: (state.dirtyIds ?? []).filter((item) => !ids.has(item)),
   };
 }
 
@@ -116,6 +127,7 @@ export function restoreTransactions(state: AppState, rows: Transaction[]): AppSt
     ...state,
     transactions: [...missing, ...state.transactions],
     pendingDeletes: state.pendingDeletes.filter((item) => !ids.has(item)),
+    dirtyIds: dirty(state, [...ids]),
   };
 }
 
@@ -156,7 +168,31 @@ export function importEmail(
   return {
     ok: true,
     message: merged ? "Načteno a sloučeno s podobnou platbou." : "Platba je v seznamu k přiřazení.",
-    state: { ...state, demo: false, transactions: applied.rows },
+    state: {
+      ...state,
+      demo: false,
+      transactions: applied.rows,
+      dirtyIds: dirty(
+        state,
+        applied.rows.filter((row) => !state.transactions.some((old) => old.id === row.id && old.updated_at === row.updated_at)).map((row) => row.id),
+      ),
+    },
+  };
+}
+
+export function unmergePair(state: AppState, id: string, now = new Date()): AppState {
+  const row = state.transactions.find((item) => item.id === id);
+  const otherId = row?.duplicate_of;
+  if (!otherId) return state;
+  const stamp = now.toISOString();
+  const ids = [id, otherId];
+  return {
+    ...state,
+    dirtyIds: dirty(state, ids),
+    unmergedIds: [...new Set([...(state.unmergedIds ?? []), ...ids])],
+    transactions: state.transactions.map((item) =>
+      ids.includes(item.id) ? { ...item, duplicate_of: null, updated_at: stamp, client_updated_at: stamp } : item,
+    ),
   };
 }
 
@@ -168,6 +204,8 @@ export function startFresh(state: AppState, now = new Date()): AppState {
     settings: state.settings,
     incomes: [],
     pendingDeletes: [...state.pendingDeletes, ...state.transactions.map((row) => row.id)],
+    dirtyIds: [],
+    unmergedIds: state.unmergedIds ?? [],
   };
 }
 

@@ -12,6 +12,7 @@ export function IphoneLink({ signedIn }: { signedIn: boolean }) {
   const [lastUsedAt, setLastUsedAt] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const { url, anonKey } = readAppConfig();
   const endpoint = url ? `${url.replace(/\/$/, "")}${ENDPOINT_PATH}` : "";
 
@@ -85,8 +86,20 @@ export function IphoneLink({ signedIn }: { signedIn: boolean }) {
         Apple Pay kartou Trading 212 se zapíše samo. Platby kartami ČSOB *2598 a *8873 sem nepatří, ty přijdou později z e-mailu.
       </p>
       {signedIn ? (
-        <Button type="button" className="w-full" disabled={pending} onClick={() => void rotate()}>
-          {pending ? "Připravuji…" : createdAt ? "Obnovit klíč" : "Vytvořit klíč"}
+        <Button
+          type="button"
+          className="w-full"
+          disabled={pending}
+          onClick={() => {
+            if (createdAt && !confirm) {
+              setConfirm(true);
+              return;
+            }
+            setConfirm(false);
+            void rotate();
+          }}
+        >
+          {pending ? "Připravuji…" : confirm ? "Starý klíč přestane fungovat. Obnovit?" : createdAt ? "Obnovit klíč" : "Vytvořit klíč"}
         </Button>
       ) : (
         <p className="text-[13px] leading-5 text-[#8e8e93]">Nejdřív se přihlas. Klíč patří k tvému účtu.</p>
@@ -147,6 +160,7 @@ function AgentToken({ signedIn }: { signedIn: boolean }) {
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [confirm, setConfirm] = useState(false);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -205,8 +219,21 @@ function AgentToken({ signedIn }: { signedIn: boolean }) {
       <p className="text-[13px] leading-5 text-[#8e8e93]">
         Tenhle klíč je jen pro asistenta, který čte smlouvy. Apple Pay ho nepoužívá.
       </p>
-      <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={() => void rotate()}>
-        {pending ? "Připravuji…" : createdAt ? "Obnovit klíč pro smlouvy" : "Vytvořit klíč pro smlouvy"}
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-full"
+        disabled={pending}
+        onClick={() => {
+          if (createdAt && !confirm) {
+            setConfirm(true);
+            return;
+          }
+          setConfirm(false);
+          void rotate();
+        }}
+      >
+        {pending ? "Připravuji…" : confirm ? "Starý klíč přestane fungovat. Obnovit?" : createdAt ? "Obnovit klíč pro smlouvy" : "Vytvořit klíč pro smlouvy"}
       </Button>
       {createdAt && !token && (
         <p className="text-[13px] leading-5 text-[#8e8e93]">Klíč pro smlouvy už existuje. Obnovením se starý zruší.</p>

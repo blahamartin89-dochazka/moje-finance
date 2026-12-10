@@ -196,13 +196,48 @@ export function isApplePayDoubleFire(a: DedupeRow, b: DedupeRow): boolean {
   return Number.isFinite(delta) && delta <= APPLE_PAY_DEDUPE_MS;
 }
 
-export function isApplePayCsobPair(a: DedupeRow, b: DedupeRow): boolean {
+export function foldMerchant(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** same = safe to merge, ambiguous = ask, different = leave both. */
+export function merchantRelation(a: string | null | undefined, b: string | null | undefined): "same" | "ambiguous" | "different" {
+  const left = foldMerchant(a);
+  const right = foldMerchant(b);
+  if (!left || !right) return "ambiguous";
+  if (left === right) return "same";
+  const shorter = left.length <= right.length ? left : right;
+  const longer = left.length <= right.length ? right : left;
+  if (shorter.length >= 4 && longer.includes(shorter)) return "same";
+  const leftTokens = new Set(left.split(" ").filter((token) => token.length >= 3));
+  const rightTokens = right.split(" ").filter((token) => token.length >= 3);
+  const shared = rightTokens.filter((token) => leftTokens.has(token));
+  if (shared.length > 0 && (shared.length === leftTokens.size || shared.length === rightTokens.length)) return "same";
+  if (shared.length > 0) return "ambiguous";
+  if (shorter.length >= 5 && longer.startsWith(shorter.slice(0, 5))) return "ambiguous";
+  return "different";
+}
+
+function sameMoneyWindow(a: DedupeRow, b: DedupeRow): boolean {
   const sources = new Set([a.source, b.source]);
   if (!sources.has("apple_pay") || !sources.has("csob_email")) return false;
   if (a.direction !== b.direction || a.currency.toUpperCase() !== b.currency.toUpperCase()) return false;
   if (Math.abs(a.amount - b.amount) > 0.009) return false;
   const delta = Math.abs(Date.parse(a.booked_at) - Date.parse(b.booked_at));
   return Number.isFinite(delta) && delta <= APPLE_PAY_CSOB_WINDOW_MS;
+}
+
+export function isApplePayCsobPair(a: DedupeRow, b: DedupeRow): boolean {
+  return sameMoneyWindow(a, b) && merchantRelation(a.merchant, b.merchant) === "same";
+}
+
+export function isPossibleApplePayCsobPair(a: DedupeRow, b: DedupeRow): boolean {
+  return sameMoneyWindow(a, b) && merchantRelation(a.merchant, b.merchant) === "ambiguous";
 }
 
 export function richness(row: DedupeRow): number {

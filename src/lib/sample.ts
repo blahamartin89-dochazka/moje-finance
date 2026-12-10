@@ -152,5 +152,7 @@ export function createDemoState(now = new Date()): AppState {
     },
     incomes: [{ month, income: 67000, updated_at: stamp }],
     pendingDeletes: [],
+    dirtyIds: [],
+    unmergedIds: [],
   };
 }

@@ -26,10 +26,14 @@ export type Transaction = {
   external_id: string | null;
   split_parent_id: string | null;
   duplicate_of: string | null;
+  /** Set when a pair looks related but the merchant is not clear enough to merge. */
+  possible_duplicate_of?: string | null;
   kind: Kind | null;
   subject: string | null;
   created_at: string;
   updated_at: string;
+  /** Phone edit time. The database trigger does not overwrite this. */
+  client_updated_at?: string | null;
   user_id?: string | null;
 };
 
@@ -57,6 +61,10 @@ export type AppState = {
   settings: Settings;
   incomes: IncomeRow[];
   pendingDeletes: string[];
+  /** Rows the phone changed and still needs to upload. */
+  dirtyIds: string[];
+  /** Rows the user explicitly split back apart. */
+  unmergedIds: string[];
 };
 
 export const STORAGE_KEY = "moje-finance-v1";

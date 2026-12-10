@@ -180,9 +180,17 @@ describe("mergeTransactions", () => {
     const newer = { ...older, category: "auto", updated_at: "2026-11-02T00:00:00Z" };
     const remoteOnly = tx("b", "2026-11-03T00:00:00Z");
     const doomed = tx("c", "2026-11-03T00:00:00Z");
-    const merged = mergeTransactions([newer], [older, remoteOnly, doomed], ["c"]);
+    const merged = mergeTransactions([newer], [older, remoteOnly, doomed], ["c"], ["a"]);
     expect(merged.find((row) => row.id === "a")?.category).toBe("auto");
     expect(merged.map((row) => row.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("does not upload an untouched copy over a server merge", () => {
+    const local = tx("a", "2026-11-01T00:00:00Z");
+    const remote = { ...local, duplicate_of: "server", client_updated_at: "2026-11-02T00:00:00Z" };
+    const kept = mergeTransactions([{ ...local, category: "jidlo", client_updated_at: "2026-11-03T00:00:00Z" }], [remote], [], ["a"]);
+    expect(kept.find((row) => row.id === "a")?.duplicate_of).toBe("server");
+    expect(kept.find((row) => row.id === "a")?.category).toBe("jidlo");
   });
 });
 

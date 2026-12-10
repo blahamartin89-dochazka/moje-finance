@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { ChevronLeft, ChevronRight, ChevronRight as Chevron } from "lucide-react";
 import { BudgetRing } from "./budget-ring";
 import { CategoryMark } from "./category-mark";
 import { formatKc, formatListDate, formatMoney, monthHeading, queueLabel, shortPlace } from "@/lib/format";
-import { categoryTotals, foreignSpending, recentPayments, spentInMonth, unassignedPayments } from "@/lib/select";
+import { categoryTotals, foreignSpending, monthActivity, spentInMonth, unassignedPayments } from "@/lib/select";
 import type { AppState, Transaction } from "@/lib/types";
 
 export function OverviewScreen({
@@ -11,19 +12,25 @@ export function OverviewScreen({
   onMonth,
   onAssign,
   onOpen,
+  onRefresh,
+  onUnmerge,
 }: {
   state: AppState;
   now: Date;
   onMonth: (delta: number) => void;
   onAssign: () => void;
   onOpen: (id: string) => void;
+  onRefresh: () => void;
+  onUnmerge: (id: string) => void;
 }) {
   const totals = categoryTotals(state);
   const spent = spentInMonth(state);
   const budget = state.settings.living_budget;
   const remaining = Math.round(budget - spent);
   const queue = unassignedPayments(state.transactions);
-  const recent = recentPayments(state);
+  const recent = monthActivity(state);
+  const merged = state.transactions.filter((row) => row.duplicate_of);
+  const [splitId, setSplitId] = useState<string | null>(null);
   const foreign = foreignSpending(state);
 
   return (
@@ -34,14 +41,17 @@ export function OverviewScreen({
             {monthHeading(state.month, now)}
           </h1>
           <div className="ml-0.5 flex shrink-0">
-            <button type="button" aria-label="Předchozí měsíc" className="press grid h-10 w-9 place-items-center text-[#8e8e93]" onClick={() => onMonth(-1)}>
+            <button type="button" aria-label="Předchozí měsíc" className="press grid h-11 w-11 place-items-center text-[#8e8e93]" onClick={() => onMonth(-1)}>
               <ChevronLeft size={22} />
             </button>
-            <button type="button" aria-label="Další měsíc" className="press grid h-10 w-9 place-items-center text-[#8e8e93]" onClick={() => onMonth(1)}>
+            <button type="button" aria-label="Další měsíc" className="press grid h-11 w-11 place-items-center text-[#8e8e93]" onClick={() => onMonth(1)}>
               <ChevronRight size={22} />
             </button>
           </div>
         </div>
+        <button type="button" className="min-h-11 shrink-0 text-[15px] font-semibold text-[#007AFF]" onClick={onRefresh}>
+          Aktualizovat
+        </button>
         {state.demo && <SampleBadge />}
       </header>
 
@@ -99,16 +109,47 @@ export function OverviewScreen({
         )}
       </section>
 
-      <h2 className="mt-4 mb-1.5 px-1 text-[15px] text-[#8e8e93]">Poslední platby</h2>
+      <h2 className="mt-4 mb-1.5 px-1 text-[15px] text-[#8e8e93]">Platby v měsíci</h2>
       <section className="surface overflow-hidden">
         {recent.length === 0 ? (
-          <p className="px-4 py-6 text-[15px] text-[#8e8e93]">Žádné přiřazené platby.</p>
+          <p className="px-4 py-6 text-[15px] text-[#8e8e93]">V tomhle měsíci zatím žádná platba.</p>
         ) : (
           recent.map((payment) => (
             <PaymentRow key={payment.id} payment={payment} state={state} now={now} onOpen={onOpen} />
           ))
         )}
       </section>
+
+      {merged.length > 0 && (
+        <section className="mt-4">
+          <h2 className="mb-1.5 px-1 text-[15px] text-[#8e8e93]">Sloučené platby</h2>
+          <div className="surface overflow-hidden">
+            {merged.map((payment) => {
+              const other = state.transactions.find((row) => row.id === payment.duplicate_of);
+              return (
+                <div key={payment.id} className="border-b border-black/[0.04] px-4 py-3 last:border-b-0">
+                  <p className="text-[15px] font-semibold">{shortPlace(payment.merchant) || "Platba"} · {formatMoney(payment.amount, payment.currency)}</p>
+                  <p className="text-[13px] text-[#8e8e93]">spolu s {shortPlace(other?.merchant) || "druhou platbou"}</p>
+                  {splitId === payment.id ? (
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" className="min-h-11 rounded-full bg-[#ff3b30] px-4 text-[15px] font-semibold text-white" onClick={() => { onUnmerge(payment.id); setSplitId(null); }}>
+                        Rozdělit zpět
+                      </button>
+                      <button type="button" className="min-h-11 rounded-full bg-[#f2f2f7] px-4 text-[15px] font-semibold" onClick={() => setSplitId(null)}>
+                        Nechat být
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" className="mt-2 min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={() => setSplitId(payment.id)}>
+                      Rozdělit zpět
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -127,7 +168,7 @@ function PaymentRow({
   const category = state.settings.categories.find((item) => item.id === payment.category);
   const meta = [
     formatListDate(payment.booked_at, now),
-    category?.label ?? "Nepřiřazeno",
+    payment.direction === "in" ? "Příjem" : (category?.label ?? "Nepřiřazeno"),
     payment.account ?? (payment.card_last4 ? `karta ${payment.card_last4}` : "Účet"),
   ].join(" · ");
   return (

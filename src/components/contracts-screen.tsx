@@ -41,6 +41,7 @@ type ContractFile = {
   storage_path: string;
   file_name: string;
   content_type: string | null;
+  created_at?: string;
 };
 
 type Contract = {
@@ -88,7 +89,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
     }
     const { data, error } = await supabase
       .from("finance_contracts")
-      .select("id,type,title,created_at,finance_contract_files(id,storage_path,file_name,content_type),finance_contract_terms(id,provider,contract_number,start_date,end_date,notice_period,cancel_deadline,premium_amount,premium_frequency,mortgage_balance,mortgage_rate,fixation_end,monthly_payment,notes,extracted_at)")
+      .select("id,type,title,created_at,finance_contract_files(id,storage_path,file_name,content_type,created_at),finance_contract_terms(id,provider,contract_number,start_date,end_date,notice_period,cancel_deadline,premium_amount,premium_frequency,mortgage_balance,mortgage_rate,fixation_end,monthly_payment,notes,extracted_at)")
       .order("created_at", { ascending: false });
     if (error || !data) {
       setMessage("Smlouvy se nepodařilo načíst.");
@@ -407,7 +408,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
           Zpět
         </button>
         <h1 className="mt-3 line-clamp-2 break-words text-[28px] font-bold tracking-[-0.03em]">{cardName(open)}</h1>
-        <p className="mt-1 text-[14px] text-[#8e8e93]">{terms ? contractTypeLabel(open.type) : "Zpracovávám…"}</p>
+        <p className="mt-1 text-[14px] text-[#8e8e93]">{terms ? contractTypeLabel(open.type) : processingText(open)}</p>
 
         {editing ? (
           <div className="mt-4 space-y-3">
@@ -543,7 +544,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 block break-words text-[17px] font-semibold">{cardName(contract)}</span>
                     <span className="mt-0.5 line-clamp-2 block break-words text-[13px] text-[#8e8e93]">
-                      {terms ? facts.map((fact) => (typeof fact === "string" ? fact : `${fact?.label} ${formatYmd(fact?.when ?? "")}`)).join(" · ") || contractTypeLabel(contract.type) : "Zpracovávám…"}
+                      {terms ? facts.map((fact) => (typeof fact === "string" ? fact : `${fact?.label} ${formatYmd(fact?.when ?? "")}`)).join(" · ") || contractTypeLabel(contract.type) : processingText(contract)}
                     </span>
                   </span>
                 </button>
@@ -555,6 +556,15 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
       {message && <p className="text-[13px] text-[#8e8e93]">{message}</p>}
     </div>
   );
+}
+
+function processingText(contract: Contract): string {
+  const stamps = [contract.created_at, ...contract.finance_contract_files.map((file) => file.created_at)].filter(
+    (value): value is string => Boolean(value),
+  );
+  const newest = stamps.sort().at(-1);
+  if (newest && Date.now() - Date.parse(newest) > 3 * 60 * 60 * 1000) return "Nepodařilo se zpracovat";
+  return "Zpracovávám…";
 }
 
 function cardName(contract: Contract): string {

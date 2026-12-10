@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
   if (!url || !key) return json({ error: "server misconfigured" }, 500);
 
   const supabase = createClient(url, key, { auth: { persistSession: false } });
-  const { data, error } = await supabase.rpc("import_transaction", { payload });
+  const { data, error } = await supabase.rpc("finance_import_transaction", { payload });
   if (error) {
     const unauthorized = /unauthorized/i.test(error.message);
     return json({ error: unauthorized ? "unauthorized" : error.message }, unauthorized ? 401 : 400);

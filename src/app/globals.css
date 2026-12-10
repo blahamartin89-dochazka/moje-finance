@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+[data-hide-amounts="1"] .tabular-nums {
+  filter: blur(7px);
+  user-select: none;
+}
+
 @font-face {
   font-family: Inter;
   font-style: normal;

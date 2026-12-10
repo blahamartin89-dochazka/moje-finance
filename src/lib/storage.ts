@@ -11,6 +11,8 @@ export function loadState(): AppState | null {
       return null;
     }
     data.pendingDeletes ??= [];
+    data.dirtyIds ??= [];
+    data.unmergedIds ??= [];
     return data;
   } catch {
     return null;

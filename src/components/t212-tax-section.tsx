@@ -23,7 +23,17 @@ import {
 
 const DIVIDEND_PREVIEW = 5;
 
-export function T212TaxSection({ signedIn, active, reloadKey }: { signedIn: boolean; active: boolean; reloadKey: number }) {
+export function T212TaxSection({
+  signedIn,
+  active,
+  reloadKey,
+  embedded = false,
+}: {
+  signedIn: boolean;
+  active: boolean;
+  reloadKey: number;
+  embedded?: boolean;
+}) {
   const currentYear = pragueParts(new Date()).year;
   const [years, setYears] = useState<number[]>([currentYear]);
   const [year, setYear] = useState(currentYear);
@@ -114,8 +124,8 @@ export function T212TaxSection({ signedIn, active, reloadKey }: { signedIn: bool
   const visibleDividends = showAllDividends ? dividends?.payments ?? [] : (dividends?.payments ?? []).slice(0, DIVIDEND_PREVIEW);
 
   return (
-    <section className="mt-6">
-      <h2 className="text-[22px] font-bold tracking-[-0.02em]">Podklady pro daně</h2>
+    <section className={embedded ? "mt-3" : "mt-6"}>
+      {!embedded && <h2 className="text-[22px] font-bold tracking-[-0.02em]">Podklady pro daně</h2>}
       <p className="mt-1 text-[13px] leading-5 text-[#8e8e93]">
         Orientační podklady z historie Trading 212, ne daňové poradenství. Před podáním přiznání ověř u poradce.
       </p>

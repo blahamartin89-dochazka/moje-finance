@@ -95,7 +95,7 @@ describe("apple pay and ČSOB merge", () => {
   it("keeps the category and prefers the richer ČSOB row", () => {
     const apple = tx(payment("2026-12-09T14:00:00.000Z", "Albert"), "apple");
     apple.category = "nakupy";
-    const csob = tx(payment("2026-12-09T15:00:00.000Z", null), "csob");
+    const csob = tx(payment("2026-12-09T15:00:00.000Z", "Albert"), "csob");
     csob.source = "csob_email";
     csob.kind = "account_notice";
     csob.note = "Odchozí úhrada kartou";
@@ -112,6 +112,17 @@ describe("apple pay and ČSOB merge", () => {
     expect(canonical?.merchant).toBe("Albert");
     expect(canonical?.card_last4).toBe("2598");
     expect(hidden?.duplicate_of).toBe("csob");
+  });
+
+  it("does not auto-merge when the merchant is missing or different", () => {
+    const apple = payment("2026-12-09T14:00:00.000Z", "Albert");
+    const blank = { ...payment("2026-12-09T14:10:00.000Z", null), source: "csob_email" as const };
+    const other = { ...payment("2026-12-09T14:10:00.000Z", "Lidl"), source: "csob_email" as const };
+    expect(isApplePayCsobPair(apple, blank)).toBe(false);
+    expect(isApplePayCsobPair(apple, other)).toBe(false);
+    const applied = applyImport([tx(apple, "apple")], tx(blank, "csob"));
+    expect(applied.outcome).toMatchObject({ status: "possible", possibleDuplicateOf: "apple" });
+    expect(applied.rows.find((row) => row.id === "csob")?.duplicate_of).toBeNull();
   });
 
   it("does not merge a different amount or a payment two days later", () => {

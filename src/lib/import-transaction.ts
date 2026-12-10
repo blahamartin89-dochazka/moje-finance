@@ -1,11 +1,12 @@
-import { fillFromOther, isApplePayCsobPair, isApplePayDoubleFire, richness } from "./apple-pay/parse";
+import { fillFromOther, isApplePayCsobPair, isApplePayDoubleFire, isPossibleApplePayCsobPair, richness } from "./apple-pay/parse";
 import { isLikelyDuplicate, type ParsedEmail } from "./csob/parse";
 import type { Transaction } from "./types";
 
 export type ImportOutcome =
   | { status: "exists"; id: string }
   | { status: "inserted"; id: string }
-  | { status: "merged"; id: string; duplicateOf: string; canonical: "new" | "existing" };
+  | { status: "merged"; id: string; duplicateOf: string; canonical: "new" | "existing" }
+  | { status: "possible"; id: string; possibleDuplicateOf: string };
 
 /**
  * Idempotent insert by external_id, then the same duplicate rule as
@@ -42,6 +43,19 @@ export function applyImport(
   const match = cardMatch ?? pairMatch;
 
   if (!match) {
+    const possible = openRows
+      .filter((row) => isPossibleApplePayCsobPair(row, incoming))
+      .sort(
+        (a, b) =>
+          Math.abs(Date.parse(a.booked_at) - Date.parse(incoming.booked_at)) -
+          Math.abs(Date.parse(b.booked_at) - Date.parse(incoming.booked_at)),
+      )[0];
+    if (possible) {
+      return {
+        rows: [...rows, { ...incoming, possible_duplicate_of: possible.id }],
+        outcome: { status: "possible", id: incoming.id, possibleDuplicateOf: possible.id },
+      };
+    }
     return { rows: [...rows, incoming], outcome: { status: "inserted", id: incoming.id } };
   }
 

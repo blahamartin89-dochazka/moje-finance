@@ -22,8 +22,10 @@ import {
   splitTransaction,
   startFresh,
   updateSettings,
+  unmergePair,
   updateTransaction,
 } from "@/lib/actions";
+import { APP_VERSION, CHANGELOG } from "@/lib/version";
 import { ensureTransferCategory } from "@/lib/categories";
 import { pragueMonthKey, queueLabel, shiftMonth } from "@/lib/format";
 import { createDemoState } from "@/lib/sample";
@@ -51,6 +53,8 @@ export function FinanceApp() {
   const [recovery, setRecovery] = useState(false);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
+  const [hideAmounts, setHideAmounts] = useState(false);
+  const [showNews, setShowNews] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const stateRef = useRef<AppState | null>(null);
   const recoveryRef = useRef(false);
@@ -179,6 +183,31 @@ export function FinanceApp() {
   }, [state]);
 
   useEffect(() => {
+    setHideAmounts(window.localStorage.getItem("mojeFinance.hideAmounts") === "1");
+    const seen = window.localStorage.getItem("mz-seen-changelog");
+    if (!seen) window.localStorage.setItem("mz-seen-changelog", APP_VERSION);
+    else if (seen !== APP_VERSION) setShowNews(true);
+  }, []);
+
+  useEffect(() => {
+    if (!accountEmail) return;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      const current = stateRef.current;
+      if (!current || current.demo) return;
+      void syncWithSupabase(current).then((result) => {
+        if (result.status === "ok") setState(result.state);
+      });
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [accountEmail]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
@@ -197,11 +226,23 @@ export function FinanceApp() {
     void pushState(snapshot).then((result) => {
       if (result.status === "ok") {
         const pushed = new Set(snapshot.pendingDeletes);
-        setState((current) =>
-          current
-            ? { ...current, pendingDeletes: current.pendingDeletes.filter((id) => !pushed.has(id)) }
-            : current,
-        );
+        setState((current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            pendingDeletes: current.pendingDeletes.filter((id) => !pushed.has(id)),
+            dirtyIds: (current.dirtyIds ?? []).filter((id) => {
+              const nowRow = current.transactions.find((row) => row.id === id);
+              const thenRow = snapshot.transactions.find((row) => row.id === id);
+              return nowRow?.client_updated_at !== thenRow?.client_updated_at;
+            }),
+            unmergedIds: (current.unmergedIds ?? []).filter((id) => {
+              const nowRow = current.transactions.find((row) => row.id === id);
+              const thenRow = snapshot.transactions.find((row) => row.id === id);
+              return nowRow?.client_updated_at !== thenRow?.client_updated_at;
+            }),
+          };
+        });
         setBanner(null);
       } else if (result.status === "denied") {
         setBanner("Nejsi přihlášený. Změna zůstala v telefonu.");
@@ -249,7 +290,7 @@ export function FinanceApp() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#e4e4e9] text-[#1c1c1e]">
+    <div className="min-h-dvh bg-[#e4e4e9] text-[#1c1c1e]" data-hide-amounts={hideAmounts ? "1" : "0"}>
       <div className="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col bg-[#f2f2f7]">
         {banner && (
           <p className="bg-[#fff6dd] px-5 py-2 text-center text-[13px] text-[#6d5a1e]">{banner}</p>
@@ -261,6 +302,14 @@ export function FinanceApp() {
               now={now}
               signedIn={Boolean(accountEmail)}
               active={tab === "prehled"}
+              hideAmounts={hideAmounts}
+              onToggleAmounts={() => {
+                setHideAmounts((current) => {
+                  const next = !current;
+                  window.localStorage.setItem("mojeFinance.hideAmounts", next ? "1" : "0");
+                  return next;
+                });
+              }}
               onOpen={(target) => {
                 if (target === "penize") {
                   setMoneyView("mesic");
@@ -287,7 +336,7 @@ export function FinanceApp() {
                     key={id}
                     type="button"
                     onClick={() => setMoneyView(id)}
-                    className={`flex-1 rounded-full py-1.5 text-[13px] font-semibold ${moneyView === id ? "bg-[#1c1c1e] text-white" : "bg-white text-[#1c1c1e]"}`}
+                    className={`min-h-11 flex-1 rounded-full py-2 text-[13px] font-semibold ${moneyView === id ? "bg-[#1c1c1e] text-white" : "bg-white text-[#1c1c1e]"}`}
                   >
                     {label}
                     {id === "priradit" && queueCount > 0 ? ` ${queueCount}` : ""}
@@ -295,7 +344,22 @@ export function FinanceApp() {
                 ))}
               </div>
               {moneyView === "mesic" && (
-                <OverviewScreen state={state} now={now} onMonth={changeMonth} onAssign={() => setMoneyView("priradit")} onOpen={setEditingId} />
+                <OverviewScreen
+                  state={state}
+                  now={now}
+                  onMonth={changeMonth}
+                  onAssign={() => setMoneyView("priradit")}
+                  onOpen={setEditingId}
+                  onRefresh={() => {
+                    const current = stateRef.current;
+                    if (!current) return;
+                    void syncWithSupabase(current).then((result) => {
+                      if (result.status === "ok") setState(result.state);
+                      else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
+                    });
+                  }}
+                  onUnmerge={(id) => commit(unmergePair(state, id, now))}
+                />
               )}
               {moneyView === "priradit" && (
                 <AssignScreen
@@ -305,6 +369,7 @@ export function FinanceApp() {
                   onSplit={(id, part1, category1, category2) => commit(splitTransaction(state, id, part1, category1, category2, now))}
                   onAdd={(amount, categoryId) => commit(addCash(state, amount, categoryId, now))}
                   onEdit={setEditingId}
+                  onUndo={(id) => commit(updateTransaction(state, id, { category: null }, now))}
                 />
               )}
               {moneyView === "vyplata" && (
@@ -392,6 +457,29 @@ export function FinanceApp() {
           </TabButton>
         </nav>
 
+        {showNews && (
+          <div className="absolute inset-0 z-50 flex items-end bg-black/30 p-4">
+            <div className="w-full rounded-3xl bg-white p-5">
+              <h2 className="text-[22px] font-bold">Co je nového</h2>
+              <ul className="mt-3 space-y-2 text-[15px] leading-5">
+                {CHANGELOG.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="mt-4 min-h-11 w-full rounded-full bg-[#007AFF] text-[15px] font-semibold text-white"
+                onClick={() => {
+                  window.localStorage.setItem("mz-seen-changelog", APP_VERSION);
+                  setShowNews(false);
+                }}
+              >
+                Rozumím
+              </button>
+            </div>
+          </div>
+        )}
+
         {toast && (
           <div className="absolute inset-x-4 bottom-[calc(68px+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl bg-[#1c1c1e] px-4 py-3 text-white shadow-lg">
             <p className="text-[14px]">{toast.text}</p>
@@ -445,7 +533,7 @@ function TabButton({
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       aria-label={badge > 0 ? `${label}, ${queueLabel(badge)}` : label}
-      className={`relative flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${active ? "text-[#007AFF]" : "text-[#8e8e93]"}`}
+      className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[13px] font-medium ${active ? "text-[#007AFF]" : "text-[#8e8e93]"}`}
     >
       <span className="relative">
         {children}
