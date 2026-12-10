@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v23";
+export const APP_VERSION = "muj-zivot-v24";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 24, text: "Příjmy je kategorie pro výplatu a další příjem, ne pro útratu." },
   { version: 23, text: "Příchozí převod se ukáže jako Převod, ne jako příjem." },
   { version: 22, text: "Nová verze se načte sama, když zrovna nic nevyplňuješ." },
   { version: 22, text: "Tlačítko Obnovit se ukáže jen když se to samo nepovede." },

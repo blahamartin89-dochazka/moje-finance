@@ -37,7 +37,7 @@ import {
 } from "@/lib/actions";
 import { APP_VERSION, CHANGELOG } from "@/lib/version";
 import { highestSeen, unseenNews } from "@/lib/news";
-import { childCategories, ensureTransferCategory, shouldOfferSubcategory } from "@/lib/categories";
+import { childCategories, ensureIncomeCategories, ensureTransferCategory, shouldOfferSubcategory } from "@/lib/categories";
 import { pragueMonthKey, queueLabel, shiftMonth } from "@/lib/format";
 import { createDemoState } from "@/lib/sample";
 import { unassignedPayments } from "@/lib/select";
@@ -240,7 +240,7 @@ export function FinanceApp() {
 
   useEffect(() => {
     if (!state) return;
-    const categories = ensureTransferCategory(state.settings.categories);
+    const categories = ensureIncomeCategories(ensureTransferCategory(state.settings.categories));
     if (categories === state.settings.categories) {
       saveState(state);
       return;

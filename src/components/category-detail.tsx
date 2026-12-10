@@ -5,12 +5,13 @@ import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
 import { NewCategorySheet } from "./new-category-sheet";
 import { Button } from "./ui/button";
-import { childCategories, CATEGORY_COLORS, offeredCategories, asksForSubcategory } from "@/lib/categories";
+import { asksForSubcategory, assignChoices, childCategories, CATEGORY_COLORS } from "@/lib/categories";
 import { formatCrown, formatListDate, monthKeyOf, shortPlace } from "@/lib/format";
 import { crownQuote } from "@/lib/fx";
 import { MoneyAmount } from "./money-amount";
 import { useFx } from "./fx-provider";
-import { categoryReport, isRefund, paymentRole, paymentRoleLabel } from "@/lib/select";
+import { categoryReport, incomeDetailLabel, isRefund, paymentRole, paymentRoleLabel } from "@/lib/select";
+import { isIncomeCategory } from "@/lib/categories";
 import type { AppState, Category, CategoryIcon } from "@/lib/types";
 
 export function CategoryDetail({
@@ -113,7 +114,7 @@ export function CategoryDetail({
         ) : (
           shown.map((payment) => {
             const role = paymentRole(payment, state.settings.categories);
-            const roleLabel = paymentRoleLabel(role, null);
+            const roleLabel = paymentRoleLabel(role, null, { incomeDetail: incomeDetailLabel(payment, state.settings.categories) });
             const picked = selected.includes(payment.id);
             return (
               <button
@@ -142,7 +143,7 @@ export function CategoryDetail({
                   </span>
                 </span>
                 <span className="shrink-0">
-                  <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={role === "refund"} />
+                  <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={role === "refund"} income={role === "income" && isIncomeCategory(state.settings.categories, payment.category)} />
                 </span>
               </button>
             );
@@ -258,7 +259,7 @@ function MoveSheet({
         <p className="mt-1 text-[14px] text-[#8e8e93]">{mode === "other" && !otherParent ? "Jiná kategorie" : parent.label}</p>
         <div className="mt-4 space-y-2">
           {mode === "other" && !otherParent
-            ? offeredCategories(state.settings.categories).map((item) => (
+            ? assignChoices(state.settings.categories, payments.every((row) => row.direction === "in") ? "in" : "out").map((item) => (
                 <button
                   key={item.id}
                   type="button"

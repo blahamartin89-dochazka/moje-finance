@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { NewCategorySheet } from "./new-category-sheet";
-import { asksForSubcategory, childCategories, offeredCategories } from "@/lib/categories";
+import { asksForSubcategory, assignChoices, childCategories } from "@/lib/categories";
 import { SampleBadge } from "./overview-screen";
 import { formatAssignWhen, formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import { MoneyAmount } from "./money-amount";
@@ -92,7 +92,7 @@ export function AssignScreen({
 
       {mode === "add" && (
         <AddCash
-          categories={state.settings.categories}
+          categories={assignChoices(state.settings.categories, "out")}
           text={cashText}
           amount={cash}
           onText={(value) => {
@@ -113,7 +113,7 @@ export function AssignScreen({
       {mode === "split" && current && (
         <SplitPayment
           payment={current}
-          categories={state.settings.categories}
+          categories={assignChoices(state.settings.categories, current.direction)}
           step={step}
           part={part}
           partText={partText}
@@ -155,7 +155,7 @@ export function AssignScreen({
             <>
           <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
           <CategoryGrid
-            categories={offeredCategories(state.settings.categories)}
+            categories={assignChoices(state.settings.categories, current.direction)}
             onPick={(categoryId) => {
               if (asksForSubcategory(state.settings.categories, categoryId)) {
                 setParentPick(categoryId);

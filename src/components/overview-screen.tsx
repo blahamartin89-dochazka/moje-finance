@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { formatListDate, formatOriginal, monthHeading, queueLabel, shortPlace } from "@/lib/format";
-import { foreignSpending, fxPending, monthActivity, paymentRole, paymentRoleLabel, unassignedPayments } from "@/lib/select";
+import { foreignSpending, fxPending, incomeDetailLabel, monthActivity, paymentRole, paymentRoleLabel, unassignedPayments } from "@/lib/select";
+import { isIncomeCategory } from "@/lib/categories";
 import { TRANSFER_CATEGORY } from "@/lib/categories";
 import { MoneyAmount } from "./money-amount";
 import { useFx } from "./fx-provider";
@@ -144,7 +145,7 @@ function PaymentRow({
     : category;
   const meta = [
     formatListDate(payment.booked_at, now),
-    paymentRoleLabel(role, category?.label),
+    paymentRoleLabel(role, category?.label, { incomeDetail: incomeDetailLabel(payment, state.settings.categories) }),
     payment.account ?? (payment.card_last4 ? `karta ${payment.card_last4}` : "Účet"),
   ].join(" · ");
   return (
@@ -161,7 +162,7 @@ function PaymentRow({
         <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">{meta}</span>
       </span>
       <span className="shrink-0">
-        <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={role === "refund"} />
+        <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={role === "refund"} income={role === "income" && isIncomeCategory(state.settings.categories, payment.category)} />
       </span>
     </button>
   );

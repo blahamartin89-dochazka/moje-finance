@@ -6,6 +6,7 @@ import { NewCategorySheet } from "./new-category-sheet";
 import { formatCrown, monthHeading } from "@/lib/format";
 import { CrownTotal } from "./money-amount";
 import { useFx } from "./fx-provider";
+import { INCOME_CATEGORY_ID } from "@/lib/categories";
 import { categoryBrowse, type CategoryBrowseRow } from "@/lib/select";
 import type { AppState, Category } from "@/lib/types";
 
@@ -21,6 +22,8 @@ export function CategoriesScreen({
   onCreate: (categories: Category[]) => void;
 }) {
   const browse = categoryBrowse(state, state.month, useFx());
+  const incomeRows = browse.visible.filter((row) => row.category.id === INCOME_CATEGORY_ID || row.category.parent_id === INCOME_CATEGORY_ID);
+  const spendingRows = browse.visible.filter((row) => row.category.id !== INCOME_CATEGORY_ID && row.category.parent_id !== INCOME_CATEGORY_ID);
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -29,10 +32,20 @@ export function CategoriesScreen({
       <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e]">Kategorie</h1>
       <p className="mt-2 text-[14px] text-[#8e8e93]">{monthHeading(state.month, now)} a letošní rok</p>
       <div className="surface mt-4 overflow-hidden">
-        {browse.visible.map((row) => (
+        {spendingRows.map((row) => (
           <CategoryBrowseButton key={row.category.id} row={row} onOpen={onOpen} />
         ))}
       </div>
+      {incomeRows.length > 0 && (
+        <div className="mt-4">
+          <h2 className="mb-1.5 px-1 text-[15px] text-[#8e8e93]">Příjmy tento měsíc</h2>
+          <div className="surface overflow-hidden">
+            {incomeRows.map((row) => (
+              <CategoryBrowseButton key={row.category.id} row={row} onOpen={onOpen} />
+            ))}
+          </div>
+        </div>
+      )}
       {browse.hidden.length > 0 && (
         <div className="mt-4">
           <button

@@ -1,4 +1,4 @@
-import { categoryRoot } from "./categories";
+import { categoryRoot, INCOME_CATEGORY_ID, isIncomeCategory } from "./categories";
 import { crownQuote, type FxBook } from "./fx";
 import { monthKeyOf } from "./format";
 import type { AppState, Category, Transaction } from "./types";
@@ -22,7 +22,8 @@ export function unassignedPayments(transactions: Transaction[]): Transaction[] {
 /** An incoming payment assigned to a spending category, including a subcategory. */
 export function isRefund(row: Pick<Transaction, "direction" | "category">, categories: Category[] = []): boolean {
   if (row.direction !== "in" || !row.category) return false;
-  return categoryRoot(categories, row.category) !== "prevod";
+  const root = categoryRoot(categories, row.category);
+  return root !== "prevod" && root !== INCOME_CATEGORY_ID;
 }
 
 function rollupId(categories: Category[], categoryId: string): string {
@@ -34,8 +35,8 @@ export function categoryTotals(state: AppState, month = state.month, fx: FxBook 
   const parentIds = splitParents(state.transactions);
   for (const row of state.transactions) {
     if (row.duplicate_of || parentIds.has(row.id) || !row.category) continue;
-    if (rollupId(state.settings.categories, row.category) === "prevod" || monthKeyOf(row.booked_at) !== month) continue;
     const bucket = rollupId(state.settings.categories, row.category);
+    if (bucket === "prevod" || bucket === INCOME_CATEGORY_ID || monthKeyOf(row.booked_at) !== month) continue;
     const slot = sums.get(bucket) ?? { total: 0, approx: false, pending: false };
     addCrown(slot, row, fx, state.settings.categories);
     sums.set(bucket, slot);
@@ -224,11 +225,25 @@ export function paymentRole(
   return "income";
 }
 
-export function paymentRoleLabel(role: PaymentRole, categoryLabel?: string | null): string {
+export function paymentRoleLabel(
+  role: PaymentRole,
+  categoryLabel?: string | null,
+  options?: { incomeDetail?: string | null },
+): string {
   if (role === "transfer") return "Převod";
   if (role === "refund") return "vráceno";
-  if (role === "income") return "Příjem";
+  if (role === "income") return options?.incomeDetail ? `Příjem · ${options.incomeDetail}` : "Příjem";
   return categoryLabel || "Nepřiřazeno";
+}
+
+export function incomeDetailLabel(
+  row: Pick<Transaction, "category">,
+  categories: Category[],
+): string | null {
+  if (!isIncomeCategory(categories, row.category)) return null;
+  const category = categories.find((item) => item.id === row.category);
+  if (!category?.parent_id) return null;
+  return category.label;
 }
 
 /** Incoming money that is just Martin moving his own funds. */

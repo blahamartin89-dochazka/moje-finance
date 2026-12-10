@@ -6,9 +6,9 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { NewCategorySheet } from "./new-category-sheet";
-import { asksForSubcategory, childCategories, offeredCategories, subcategoryStepFor } from "@/lib/categories";
+import { asksForSubcategory, assignChoices, childCategories, isIncomeCategory, subcategoryStepFor } from "@/lib/categories";
 import { parseMoney, shortPlace } from "@/lib/format";
-import { paymentRole, paymentRoleLabel } from "@/lib/select";
+import { incomeDetailLabel, paymentRole, paymentRoleLabel } from "@/lib/select";
 import { MoneyAmount } from "./money-amount";
 import type { Category, Transaction } from "@/lib/types";
 
@@ -76,9 +76,18 @@ export function PaymentSheet({
       >
         {payment && (
           <div className="space-y-3">
-            <MoneyAmount amount={amount ?? payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={paymentRole(payment, categories) === "refund"} large />
+            <MoneyAmount
+              amount={amount ?? payment.amount}
+              currency={payment.currency}
+              bookedAt={payment.booked_at}
+              refund={paymentRole(payment, categories) === "refund"}
+              income={paymentRole(payment, categories) === "income" && isIncomeCategory(categories, payment.category)}
+              large
+            />
             {payment.direction === "in" && (
-              <p className="text-[15px] font-semibold text-[#3a3a3c]">{paymentRoleLabel(paymentRole(payment, categories))}</p>
+              <p className="text-[15px] font-semibold text-[#3a3a3c]">
+                {paymentRoleLabel(paymentRole(payment, categories), null, { incomeDetail: incomeDetailLabel(payment, categories) })}
+              </p>
             )}
             <Input aria-label="Částka" inputMode="decimal" value={amountText} onChange={(event) => setAmountText(event.target.value)} />
             <Input aria-label="Obchod" value={merchant} onChange={(event) => setMerchant(event.target.value)} placeholder="Obchod" />
@@ -103,7 +112,7 @@ export function PaymentSheet({
               </div>
             ) : (
             <div className="grid grid-cols-3 gap-2 pt-1">
-              {offeredCategories(categories).map((category) => {
+              {assignChoices(categories, payment.direction).map((category) => {
                 const active = payment.category === category.id || payment.category && categories.find((item) => item.id === payment.category)?.parent_id === category.id;
                 return (
                   <button

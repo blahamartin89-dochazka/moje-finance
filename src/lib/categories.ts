@@ -121,9 +121,29 @@ export const DEFAULT_CATEGORIES: Category[] = [
 
 export const TRANSFER_CATEGORY: Category = DEFAULT_CATEGORIES.find((item) => item.id === "prevod")!;
 
+export const INCOME_CATEGORY_ID = "prijmy";
+
+export const INCOME_CATEGORIES: Category[] = [
+  { id: "prijmy", label: "Příjmy", icon: "wallet", tint: "#E5F8EE", color: "#34C759" },
+  { id: "prijmy-vyplata", label: "Výplata", icon: "wallet", tint: "#E5F8EE", color: "#34C759", parent_id: "prijmy" },
+  { id: "prijmy-ostatni", label: "Ostatní příjmy", icon: "wallet", tint: "#E5F8EE", color: "#34C759", parent_id: "prijmy" },
+];
+
 export function ensureTransferCategory(categories: Category[]): Category[] {
   if (categories.some((item) => item.id === "prevod")) return categories;
   return [...categories, { ...TRANSFER_CATEGORY }];
+}
+
+/** Adds Příjmy and its default subcategories only when those ids are missing. */
+export function ensureIncomeCategories(categories: Category[]): Category[] {
+  const ids = new Set(categories.map((item) => item.id));
+  const extra = INCOME_CATEGORIES.filter((item) => !ids.has(item.id)).map((item) => ({ ...item }));
+  if (extra.length === 0) return categories;
+  return [...categories, ...extra];
+}
+
+export function isIncomeCategory(categories: Category[], id: string | null | undefined): boolean {
+  return categoryRoot(categories, id) === INCOME_CATEGORY_ID;
 }
 
 export const CATEGORY_COLORS = [
@@ -139,8 +159,21 @@ export const CATEGORY_COLORS = [
 
 export const CATEGORY_ICONS: CategoryIcon[] = ICON_GROUPS.flatMap((group) => group.icons.map((item) => item.id));
 
-export function offeredCategories(categories: Category[]): Category[] {
-  return categories.filter((item) => !item.hidden && !item.parent_id);
+export function offeredCategories(categories: Category[], direction?: "in" | "out"): Category[] {
+  return categories.filter((item) => {
+    if (item.hidden || item.parent_id) return false;
+    if (direction === "out" && item.id === INCOME_CATEGORY_ID) return false;
+    return true;
+  });
+}
+
+/** Incoming assignment lists Příjmy and its subcategories first. Outgoing never offers them. */
+export function assignChoices(categories: Category[], direction: "in" | "out"): Category[] {
+  const rest = offeredCategories(categories, direction);
+  if (direction !== "in") return rest;
+  const parent = categories.find((item) => item.id === INCOME_CATEGORY_ID && !item.hidden);
+  const children = childCategories(categories, INCOME_CATEGORY_ID);
+  return [...(parent ? [parent] : []), ...children, ...rest.filter((item) => item.id !== INCOME_CATEGORY_ID)];
 }
 
 export function childCategories(categories: Category[], parentId: string): Category[] {

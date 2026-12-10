@@ -9,23 +9,27 @@ export function MoneyAmount({
   currency,
   bookedAt,
   refund = false,
+  income = false,
   large = false,
 }: {
   amount: number;
   currency: string | null;
   bookedAt: string;
   refund?: boolean;
+  income?: boolean;
   large?: boolean;
 }) {
   const quote = crownQuote(amount, currency, bookedAt, useFx());
   const size = large ? "text-[44px] leading-none font-bold tracking-[-0.035em]" : "text-[16px] font-semibold";
+  const tone = refund || income ? "text-[#34C759]" : "";
+  const prefix = refund ? "−" : income ? "+" : "";
   if (quote.status === "czk") {
-    return <span className={`tabular-nums ${size} ${refund ? "text-[#34C759]" : ""}`}>{refund ? `−${formatKc(amount)}` : formatKc(amount)}</span>;
+    return <span className={`tabular-nums ${size} ${tone}`}>{prefix}{formatKc(amount)}</span>;
   }
   if (quote.status === "converted") {
     return (
         <span className={`block ${large ? "text-center" : "text-right"}`}>
-        <span className={`block tabular-nums ${size} ${refund ? "text-[#34C759]" : ""}`}>{refund ? "−" : ""}≈ {formatKc(quote.czk)}</span>
+        <span className={`block tabular-nums ${size} ${tone}`}>{prefix}≈ {formatKc(quote.czk)}</span>
         <span className="block text-[12px] font-normal text-[#8e8e93]">{formatOriginal(amount, currency)}</span>
       </span>
     );

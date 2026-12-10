@@ -8,8 +8,8 @@ import { MORE_ROWS, TABS } from "./places";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
-import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, paymentRole, paymentRoleLabel, recentPayments, unassignedPayments } from "./select";
-import { ICON_GROUPS, asksForSubcategory, newCategoryWithOptionalChild, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
+import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, isRefund, paymentRole, paymentRoleLabel, recentPayments, spentInMonth, unassignedPayments } from "./select";
+import { ICON_GROUPS, asksForSubcategory, assignChoices, ensureIncomeCategories, newCategoryWithOptionalChild, offeredCategories, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
 import { bookFromTexts } from "./fx-load";
 import { mergeCategoryLists, mergeSettings, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
@@ -278,6 +278,33 @@ describe("income", () => {
     expect(assigned.transactions.find((row) => row.id === "t212")?.category).toBe("prevod");
     expect(paymentRole(assigned.transactions.find((row) => row.id === "t212")!, assigned.settings.categories)).toBe("transfer");
     expect(incomeReceived(assigned, "2026-12")).toBe(1000);
+  });
+
+  it("treats Příjmy as income, not spending, and only offers it for incoming payments", () => {
+    const state = createDemoState(NOW);
+    state.month = "2026-12";
+    const kept = { id: "vanoce", label: "Vánoce", icon: "gift" as const, tint: "#fff", color: "#000" };
+    state.settings.categories = ensureIncomeCategories([kept, ...state.settings.categories]);
+    expect(state.settings.categories.find((item) => item.id === "vanoce")?.label).toBe("Vánoce");
+    expect(ensureIncomeCategories(state.settings.categories)).toBe(state.settings.categories);
+    state.transactions = [
+      incoming("salary", 80000, "ALVIAN MOST", "prijmy-vyplata", null),
+      incoming("gift", 500, "Babička", "prijmy-ostatni", null),
+      incoming("open", 100, "Kamarád", null, null),
+      { ...incoming("lunch", 200, "Restaurace", "restaurace", null), direction: "out" },
+    ];
+    expect(isRefund(state.transactions[0], state.settings.categories)).toBe(false);
+    expect(paymentRole(state.transactions[0], state.settings.categories)).toBe("income");
+    expect(paymentRoleLabel("income", null, { incomeDetail: "Výplata" })).toBe("Příjem · Výplata");
+    expect(incomeReceived(state, "2026-12")).toBe(80600);
+    expect(spentInMonth(state, "2026-12")).toBe(200);
+    expect(categoryTotals(state, "2026-12").some((item) => item.category.id === "prijmy")).toBe(false);
+    expect(offeredCategories(state.settings.categories, "out").some((item) => item.id === "prijmy")).toBe(false);
+    expect(assignChoices(state.settings.categories, "in").slice(0, 3).map((item) => item.id)).toEqual([
+      "prijmy",
+      "prijmy-vyplata",
+      "prijmy-ostatni",
+    ]);
   });
 
   it("treats an incoming payment in a spending category as a refund", () => {
