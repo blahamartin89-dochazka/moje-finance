@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "./ui/button";
+import { T212TaxSection } from "./t212-tax-section";
+import { formatAmountKc, formatPragueStamp } from "@/lib/cz-money";
 import { formatKc, monthTitle, pad2, pragueParts } from "@/lib/format";
 import { buildInvestments, HOLDING_KINDS, latestHolding, type HoldingKind } from "@/lib/investments";
 import { getSupabase } from "@/lib/supabase";
+import { AUTO_SNAPSHOT_NOTE, isSnapshotStale, newestSnapshot } from "@/lib/t212-tax";
 import type { Transaction } from "@/lib/types";
 
 const COLUMNS =
@@ -44,6 +47,7 @@ export function InvestmentsScreen({
   const [takenAt, setTakenAt] = useState(() => pragueToday());
   const [saving, setSaving] = useState(false);
   const [formMessage, setFormMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const refresh = useCallback(async () => {
     setNow(new Date());
@@ -68,6 +72,7 @@ export function InvestmentsScreen({
       setRows(tx.data as Transaction[]);
     }
     if (!snaps.error && snaps.data) setSnapshots(snaps.data.map(normalizeSnapshot));
+    setReloadKey((value) => value + 1);
   }, [localRows]);
 
   useEffect(() => {
@@ -116,8 +121,8 @@ export function InvestmentsScreen({
   }
 
   const report = buildInvestments(rows, now);
-  const akcie = latestHolding(snapshots, "akcie");
-  const hotovost = latestHolding(snapshots, "hotovost_t212");
+  const akcie = newestSnapshot(snapshots, "akcie");
+  const hotovost = newestSnapshot(snapshots, "hotovost_t212");
   const kryptoStav = latestHolding(snapshots, "krypto");
   const peak = Math.max(1, ...report.months.flatMap((month) => [month.krypto, month.vklady]));
 
@@ -138,25 +143,11 @@ export function InvestmentsScreen({
         <p className="mb-3 text-[13px] text-[#8e8e93]">Offline. Ukazuju, co je uložené v telefonu.</p>
       )}
 
-      <section className="surface mb-3 px-4 py-4">
-        <h2 className="text-[20px] font-bold">Akcie</h2>
-        {akcie ? (
-          <>
-            <p className="mt-2 text-[28px] leading-none font-bold tabular-nums">{formatKc(akcie.value_czk)}</p>
-            <p className="mt-1 text-[14px] text-[#8e8e93]">k {formatYmd(akcie.taken_at)}</p>
-          </>
-        ) : (
-          <p className="mt-2 text-[14px] text-[#8e8e93]">Zatím není zapsaný stav.</p>
-        )}
-      </section>
+      <BalanceCard title="Akcie (Trading 212)" row={akcie} now={now} />
+      <BalanceCard title="Hotovost (Trading 212)" row={hotovost} now={now} />
 
       <section className="surface mb-3 px-4 py-4">
         <h2 className="text-[20px] font-bold">{report.cashDeposits.label}</h2>
-        {hotovost && (
-          <p className="mt-2 text-[14px] text-[#3a3a3c]">
-            Stav hotovosti k {formatYmd(hotovost.taken_at)}: {formatKc(hotovost.value_czk)}
-          </p>
-        )}
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <Total label="Tento měsíc" totals={report.cashDeposits.thisMonth} />
           <Total label="Minulý měsíc" totals={report.cashDeposits.previousMonth} />
@@ -282,7 +273,35 @@ export function InvestmentsScreen({
         </Button>
         {formMessage && <p className="mt-2 text-[13px] text-[#8e8e93]">{formMessage}</p>}
       </section>
+
+      <T212TaxSection signedIn={signedIn} active={active} reloadKey={reloadKey} />
     </div>
+  );
+}
+
+function BalanceCard({ title, row, now }: { title: string; row: { value_czk: number; created_at: string; note?: string | null } | null; now: Date }) {
+  return (
+    <section className="surface mb-3 px-4 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="min-w-0 text-[20px] font-bold">{title}</h2>
+        {row && (
+          <span className="shrink-0 rounded-full bg-[#f2f2f7] px-2 py-1 text-[11px] font-semibold text-[#3a3a3c]">
+            {row.note === AUTO_SNAPSHOT_NOTE ? "automaticky" : "ručně zapsáno"}
+          </span>
+        )}
+      </div>
+      {row ? (
+        <>
+          <p className="mt-2 text-[28px] leading-none font-bold tabular-nums">{formatAmountKc(row.value_czk)}</p>
+          <p className="mt-2 text-[14px] text-[#8e8e93]">aktualizováno {formatPragueStamp(row.created_at)}</p>
+          {isSnapshotStale(row.created_at, now) && (
+            <p className="mt-2 text-[13px] leading-5 text-[#8a6a00]">Údaje jsou starší než 1,5 dne, synchronizace možná neběží.</p>
+          )}
+        </>
+      ) : (
+        <p className="mt-2 text-[14px] text-[#8e8e93]">Zatím není zapsaný stav.</p>
+      )}
+    </section>
   );
 }
 
