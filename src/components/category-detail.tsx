@@ -10,7 +10,7 @@ import { formatCrown, formatListDate, monthKeyOf, shortPlace } from "@/lib/forma
 import { crownQuote } from "@/lib/fx";
 import { MoneyAmount } from "./money-amount";
 import { useFx } from "./fx-provider";
-import { categoryReport, isRefund } from "@/lib/select";
+import { categoryReport, isRefund, paymentRole, paymentRoleLabel } from "@/lib/select";
 import type { AppState, Category, CategoryIcon } from "@/lib/types";
 
 export function CategoryDetail({
@@ -55,7 +55,7 @@ export function CategoryDetail({
         const quote = crownQuote(payment.amount, payment.currency, payment.booked_at, fx);
         if (quote.status === "loading") return { ...sum, pending: true };
         if (quote.status === "unknown") return sum;
-        const sign = payment.direction === "in" ? -1 : 1;
+        const sign = isRefund(payment, state.settings.categories) ? -1 : 1;
         return { amount: sum.amount + sign * quote.czk, approx: sum.approx || quote.status === "converted", pending: sum.pending };
       },
       { amount: 0, approx: false, pending: false },
@@ -112,7 +112,8 @@ export function CategoryDetail({
           <p className="px-4 py-6 text-[15px] text-[#8e8e93]">Letos v téhle kategorii nic.</p>
         ) : (
           shown.map((payment) => {
-            const refund = isRefund(payment, state.settings.categories);
+            const role = paymentRole(payment, state.settings.categories);
+            const roleLabel = paymentRoleLabel(role, null);
             const picked = selected.includes(payment.id);
             return (
               <button
@@ -137,11 +138,11 @@ export function CategoryDetail({
                   <span className="block truncate text-[16px] font-semibold">{payment.merchant || "Platba"}</span>
                   <span className="text-[13px] text-[#8e8e93]">
                     {formatListDate(payment.booked_at, now)}
-                    {refund ? " · vráceno" : ""}
+                    {role === "spend" ? "" : ` · ${roleLabel}`}
                   </span>
                 </span>
                 <span className="shrink-0">
-                  <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={refund} />
+                  <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={role === "refund"} />
                 </span>
               </button>
             );

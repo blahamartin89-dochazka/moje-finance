@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { formatListDate, formatOriginal, monthHeading, queueLabel, shortPlace } from "@/lib/format";
-import { foreignSpending, fxPending, isRefund, monthActivity, unassignedPayments } from "@/lib/select";
+import { foreignSpending, fxPending, monthActivity, paymentRole, paymentRoleLabel, unassignedPayments } from "@/lib/select";
+import { TRANSFER_CATEGORY } from "@/lib/categories";
 import { MoneyAmount } from "./money-amount";
 import { useFx } from "./fx-provider";
 import type { AppState, Transaction } from "@/lib/types";
@@ -137,10 +138,13 @@ function PaymentRow({
   onOpen: (id: string) => void;
 }) {
   const category = state.settings.categories.find((item) => item.id === payment.category);
-  const refund = isRefund(payment, state.settings.categories);
+  const role = paymentRole(payment, state.settings.categories);
+  const mark = role === "transfer"
+    ? state.settings.categories.find((item) => item.id === "prevod") ?? TRANSFER_CATEGORY
+    : category;
   const meta = [
     formatListDate(payment.booked_at, now),
-    refund ? "vráceno" : payment.direction === "in" ? "Příjem" : (category?.label ?? "Nepřiřazeno"),
+    paymentRoleLabel(role, category?.label),
     payment.account ?? (payment.card_last4 ? `karta ${payment.card_last4}` : "Účet"),
   ].join(" · ");
   return (
@@ -149,7 +153,7 @@ function PaymentRow({
       onClick={() => onOpen(payment.id)}
       className="press flex min-h-11 w-full items-center gap-3 border-b border-black/[0.04] px-4 py-2.5 text-left last:border-b-0"
     >
-      {category ? <CategoryMark category={category} /> : <span className="h-9 w-9 shrink-0 rounded-[12px] bg-[#f2f2f7]" />}
+      {mark ? <CategoryMark category={mark} /> : <span className="h-9 w-9 shrink-0 rounded-[12px] bg-[#f2f2f7]" />}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[16px] font-semibold text-[#1c1c1e]">
           {shortPlace(payment.merchant) || "Platba"}
@@ -157,7 +161,7 @@ function PaymentRow({
         <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">{meta}</span>
       </span>
       <span className="shrink-0">
-        <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={refund} />
+        <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={role === "refund"} />
       </span>
     </button>
   );

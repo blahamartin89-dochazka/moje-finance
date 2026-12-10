@@ -37,7 +37,7 @@ export function categoryTotals(state: AppState, month = state.month, fx: FxBook 
     if (rollupId(state.settings.categories, row.category) === "prevod" || monthKeyOf(row.booked_at) !== month) continue;
     const bucket = rollupId(state.settings.categories, row.category);
     const slot = sums.get(bucket) ?? { total: 0, approx: false, pending: false };
-    addCrown(slot, row, fx, true);
+    addCrown(slot, row, fx, state.settings.categories);
     sums.set(bucket, slot);
   }
   return state.settings.categories
@@ -92,14 +92,14 @@ function currencyOf(row: Transaction): string {
   return (row.currency || "CZK").toUpperCase();
 }
 
-function addCrown(slot: { total: number; approx: boolean; pending: boolean }, row: Transaction, fx: FxBook | null, signed: boolean) {
+function addCrown(slot: { total: number; approx: boolean; pending: boolean }, row: Transaction, fx: FxBook | null, categories: Category[] | null) {
   const quote = crownQuote(row.amount, row.currency, row.booked_at, fx);
   if (quote.status === "loading") {
     slot.pending = true;
     return;
   }
   if (quote.status === "unknown") return;
-  const sign = signed && row.direction === "in" ? -1 : 1;
+  const sign = categories && isRefund(row, categories) ? -1 : 1;
   slot.total += sign * quote.czk;
   if (quote.status === "converted") slot.approx = true;
 }
@@ -125,7 +125,7 @@ export function categoryReport(state: AppState, categoryId: string, month: strin
   );
   const sum = (list: Transaction[]) => {
     const slot = { total: 0, approx: false, pending: false };
-    for (const row of list) addCrown(slot, row, fx, true);
+    for (const row of list) addCrown(slot, row, fx, state.settings.categories);
     return { czk: Math.round(slot.total), approx: slot.approx, pending: slot.pending };
   };
   const inMonth = rows.filter((row) => monthKeyOf(row.booked_at) === month);
@@ -211,6 +211,26 @@ function mentionsOwnAccount(text: string): boolean {
   return folded.includes("trading 212") || folded.includes("trading212") || folded.includes("revolut");
 }
 
+export type PaymentRole = "transfer" | "refund" | "income" | "spend";
+
+/** How an incoming payment should be labeled. Transfers win over refunds. */
+export function paymentRole(
+  row: Pick<Transaction, "direction" | "category" | "merchant" | "note">,
+  categories: Category[] = [],
+): PaymentRole {
+  if (row.direction !== "in") return "spend";
+  if (isOwnTransfer(row, categories)) return "transfer";
+  if (isRefund(row, categories)) return "refund";
+  return "income";
+}
+
+export function paymentRoleLabel(role: PaymentRole, categoryLabel?: string | null): string {
+  if (role === "transfer") return "Převod";
+  if (role === "refund") return "vráceno";
+  if (role === "income") return "Příjem";
+  return categoryLabel || "Nepřiřazeno";
+}
+
 /** Incoming money that is just Martin moving his own funds. */
 export function isOwnTransfer(
   row: Pick<Transaction, "direction" | "category" | "merchant" | "note">,
@@ -229,7 +249,7 @@ export function incomeReceived(state: AppState, month = state.month, fx: FxBook 
   for (const row of state.transactions) {
     if (row.direction !== "in" || row.duplicate_of || monthKeyOf(row.booked_at) !== month) continue;
     if (isOwnTransfer(row, state.settings.categories) || isRefund(row, state.settings.categories)) continue;
-    addCrown(slot, row, fx, false);
+    addCrown(slot, row, fx, null);
   }
   return Math.round(slot.total);
 }

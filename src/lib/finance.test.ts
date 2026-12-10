@@ -8,7 +8,7 @@ import { MORE_ROWS, TABS } from "./places";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
-import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
+import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, paymentRole, paymentRoleLabel, recentPayments, unassignedPayments } from "./select";
 import { ICON_GROUPS, asksForSubcategory, newCategoryWithOptionalChild, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
 import { bookFromTexts } from "./fx-load";
 import { mergeCategoryLists, mergeSettings, mergeTransactions } from "./sync";
@@ -259,6 +259,25 @@ describe("income", () => {
       incoming("payback", 200, "Jan Novák", null, null),
     ];
     expect(incomeReceived(state, "2026-12")).toBe(86167);
+    expect(paymentRole(state.transactions[0], state.settings.categories)).toBe("transfer");
+    expect(paymentRole(state.transactions[1], state.settings.categories)).toBe("transfer");
+    expect(paymentRoleLabel("transfer")).toBe("Převod");
+    expect(paymentRole(state.transactions[5], state.settings.categories)).toBe("income");
+    expect(paymentRoleLabel("income")).toBe("Příjem");
+  });
+
+  it("counts an incoming payment as income until it is assigned to Převod", () => {
+    const state = createDemoState(NOW);
+    state.month = "2026-12";
+    state.transactions = [
+      incoming("t212", 40000, "Bankovní vklad přes JP Morgan", null, null),
+      incoming("salary", 1000, "ALVIAN MOST", null, null),
+    ];
+    expect(paymentRole(state.transactions[0], state.settings.categories)).toBe("income");
+    const assigned = assignCategory(state, "t212", "prevod", NOW);
+    expect(assigned.transactions.find((row) => row.id === "t212")?.category).toBe("prevod");
+    expect(paymentRole(assigned.transactions.find((row) => row.id === "t212")!, assigned.settings.categories)).toBe("transfer");
+    expect(incomeReceived(assigned, "2026-12")).toBe(1000);
   });
 
   it("treats an incoming payment in a spending category as a refund", () => {
