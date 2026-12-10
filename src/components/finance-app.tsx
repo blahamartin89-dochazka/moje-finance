@@ -30,6 +30,7 @@ import { createDemoState } from "@/lib/sample";
 import { unassignedPayments } from "@/lib/select";
 import { loadLocalOnly, loadState, saveLocalOnly, saveState } from "@/lib/storage";
 import { clearRecoveryPending, recoveryPending } from "@/lib/password";
+import { decideUpdate, RELOAD_FLAG } from "@/lib/app-update";
 import { ensureAppConfig, getSupabase, hasSupabaseConfig } from "@/lib/supabase";
 import { pushState, syncWithSupabase } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -49,6 +50,7 @@ export function FinanceApp() {
   const [authReady, setAuthReady] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const stateRef = useRef<AppState | null>(null);
   const recoveryRef = useRef(false);
@@ -115,27 +117,51 @@ export function FinanceApp() {
   useEffect(() => {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
     const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-    const justReloaded = sessionStorage.getItem("mz-reload") === "1";
-    if (justReloaded) sessionStorage.removeItem("mz-reload");
-    let reloading = false;
-    const reload = () => {
-      if (justReloaded || reloading) return;
-      reloading = true;
-      sessionStorage.setItem("mz-reload", "1");
-      window.location.reload();
+    if (sessionStorage.getItem(RELOAD_FLAG) === "1") sessionStorage.removeItem(RELOAD_FLAG);
+    let resumedFromCache = false;
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) resumedFromCache = true;
     };
-    const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === "RELOAD") reload();
+    window.addEventListener("pageshow", onPageShow);
+
+    const showChip = () => {
+      const decision = decideUpdate({
+        updateReady: true,
+        userHasInteracted: true,
+        alreadyReloaded: false,
+        resumedFromCache,
+      });
+      if (decision === "chip") setUpdateReady(true);
     };
-    navigator.serviceWorker.addEventListener("message", onMessage);
-    navigator.serviceWorker.addEventListener("controllerchange", reload);
+
+    let registration: ServiceWorkerRegistration | undefined;
+    const watch = (worker: ServiceWorker | null) => {
+      worker?.addEventListener("statechange", () => {
+        const controller = navigator.serviceWorker.controller;
+        const waiting = worker.state === "installed" && controller;
+        const activatedBeside = worker.state === "activated" && controller && controller !== worker;
+        if (waiting || activatedBeside) showChip();
+      });
+    };
+
     void navigator.serviceWorker
       .register(`${base}/sw.js`, { scope: `${base}/`, updateViaCache: "none" })
-      .then((registration) => registration.update())
+      .then((next) => {
+        registration = next;
+        if (next.waiting && navigator.serviceWorker.controller) showChip();
+        next.addEventListener("updatefound", () => watch(next.installing));
+        return next.update();
+      })
       .catch(() => undefined);
+
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      void registration?.update().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      navigator.serviceWorker.removeEventListener("message", onMessage);
-      navigator.serviceWorker.removeEventListener("controllerchange", reload);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -330,9 +356,22 @@ export function FinanceApp() {
           )}
         </main>
 
+        {updateReady && (
+          <button
+            type="button"
+            className="absolute right-3 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 rounded-full bg-[#1c1c1e] px-3 py-2 text-[13px] font-semibold text-white shadow-lg"
+            onClick={() => {
+              sessionStorage.setItem(RELOAD_FLAG, "1");
+              window.location.reload();
+            }}
+          >
+            Nová verze – Obnovit
+          </button>
+        )}
+
         <nav
           aria-label="Obrazovky"
-          className="flex shrink-0 border-t border-black/10 bg-white/92 px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur"
+          className="relative z-30 flex shrink-0 border-t border-black/10 bg-white px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]"
         >
           <TabButton active={tab === "prehled"} label="Přehled" onClick={() => setTab("prehled")}>
             <House size={22} strokeWidth={tab === "prehled" ? 2.3 : 1.8} />

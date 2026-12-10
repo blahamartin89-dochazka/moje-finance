@@ -1,5 +1,6 @@
-const CACHE = "muj-zivot-v5";
+const CACHE = "muj-zivot-v6";
 const BASE = "/moje-finance";
+const NETWORK_TIMEOUT_MS = 4000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE));
@@ -10,25 +11,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      const stale = keys.filter((key) => key !== CACHE);
-      await Promise.all(stale.map((key) => caches.delete(key)));
-      await self.clients.claim();
-      if (!stale.length) return;
-      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      await Promise.all(
-        windows.map(async (client) => {
-          if (!client.url.includes(BASE)) return;
-          if (typeof client.navigate === "function") {
-            try {
-              await client.navigate(client.url);
-            } catch {
-              client.postMessage({ type: "RELOAD" });
-            }
-          } else {
-            client.postMessage({ type: "RELOAD" });
-          }
-        }),
-      );
+      await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
     })(),
   );
 });
@@ -47,10 +30,17 @@ self.addEventListener("fetch", (event) => {
 
 async function networkFirst(request, bypassCache) {
   const cache = await caches.open(CACHE);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
   try {
     const response = bypassCache
-      ? await fetch(request.url, { cache: "no-store", credentials: "same-origin", redirect: "follow" })
-      : await fetch(request);
+      ? await fetch(request.url, {
+          cache: "no-store",
+          credentials: "same-origin",
+          redirect: "follow",
+          signal: controller.signal,
+        })
+      : await fetch(request, { signal: controller.signal });
     if (response && response.ok && response.type === "basic") {
       cache.put(request, response.clone()).catch(() => undefined);
     }
@@ -63,5 +53,7 @@ async function networkFirst(request, bypassCache) {
       if (home) return home;
     }
     return new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  } finally {
+    clearTimeout(timer);
   }
 }
