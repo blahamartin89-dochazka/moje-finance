@@ -23,7 +23,7 @@ export function PaymentSheet({
   onClose: () => void;
   onSave: (id: string, patch: Partial<Pick<Transaction, "amount" | "merchant" | "account" | "note" | "category">>) => void;
   onDelete: (id: string) => void;
-  onCreate: (category: Category) => void;
+  onCreate: (category: Category, child?: Category) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [parentPick, setParentPick] = useState<string | null>(null);
@@ -149,8 +149,8 @@ export function PaymentSheet({
             existing={categories}
             parent={parentPick ? categories.find((item) => item.id === parentPick) : undefined}
             onClose={() => setCreating(false)}
-            onSave={(category) => {
-              onCreate(category);
+            onSave={(category, child) => {
+              onCreate(category, child);
               setCreating(false);
               onClose();
             }}

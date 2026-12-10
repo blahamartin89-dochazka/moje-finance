@@ -29,7 +29,7 @@ export function CategoryDetail({
   onHidden: (id: string, hidden: boolean) => void;
   onCreate: (category: Category) => void;
   onOpenPayment: (id: string) => void;
-  onMove: (ids: string[], categoryId: string, created?: Category) => void;
+  onMove: (ids: string[], categoryId: string, created?: Category[]) => void;
 }) {
   const [focus, setFocus] = useState<string | null>(null);
   const [addingChild, setAddingChild] = useState(false);
@@ -218,12 +218,12 @@ function MoveSheet({
   root: Category;
   ids: string[];
   onClose: () => void;
-  onMove: (categoryId: string, created?: Category) => void;
+  onMove: (categoryId: string, created?: Category[]) => void;
   onEdit?: () => void;
 }) {
   const [mode, setMode] = useState<"family" | "other">("family");
   const [otherParent, setOtherParent] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<null | "child" | "parent">(null);
   const payments = state.transactions.filter((row) => ids.includes(row.id));
   const parentId = mode === "other" ? otherParent : root.id;
   const parent = parentId ? state.settings.categories.find((item) => item.id === parentId) ?? root : root;
@@ -261,7 +261,16 @@ function MoveSheet({
                   <CategoryMark category={item} size={32} />
                   {item.label}
                 </button>
-              ))
+              )).concat(
+                <button
+                  key="nova"
+                  type="button"
+                  onClick={() => setCreating("parent")}
+                  className="press flex min-h-11 w-full items-center rounded-2xl bg-[#f6f6f8] px-3 text-left text-[16px] font-semibold text-[#007AFF]"
+                >
+                  + Nová kategorie
+                </button>,
+              )
             : (
               <>
                 {kids.map((item) => (
@@ -282,7 +291,7 @@ function MoveSheet({
                   Bez podkategorie
                 </button>
                 {createParent && (
-                  <button type="button" onClick={() => setCreating(true)} className="press flex min-h-[52px] w-full items-center rounded-2xl bg-[#f6f6f8] px-4 text-left text-[17px] font-semibold text-[#007AFF]">
+                  <button type="button" onClick={() => setCreating("child")} className="press flex min-h-[52px] w-full items-center rounded-2xl bg-[#f6f6f8] px-4 text-left text-[17px] font-semibold text-[#007AFF]">
                     + Nová podkategorie
                   </button>
                 )}
@@ -315,13 +324,13 @@ function MoveSheet({
           </button>
         </div>
       </div>
-      {creating && createParent && (
+      {creating && (
         <div className="fixed inset-y-0 left-1/2 z-[60] w-full max-w-[430px] -translate-x-1/2">
           <NewCategorySheet
             existing={state.settings.categories}
-            parent={createParent}
-            onClose={() => setCreating(false)}
-            onSave={(created) => onMove(created.id, created)}
+            parent={creating === "child" ? createParent ?? undefined : undefined}
+            onClose={() => setCreating(null)}
+            onSave={(created, child) => onMove((child ?? created).id, child ? [created, child] : [created])}
           />
         </div>
       )}

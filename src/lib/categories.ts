@@ -166,6 +166,31 @@ export function categoryRoot(categories: Category[], id: string | null | undefin
   return category?.parent_id || id;
 }
 
+/** A new parent, plus a child when the optional subcategory name is filled. */
+export function newCategoryWithOptionalChild(
+  existing: Category[],
+  draft: Omit<Category, "id" | "parent_id">,
+  childLabel: string,
+): { parent: Category; child?: Category } {
+  const parent: Category = { ...draft, id: categoryId(draft.label, existing), parent_id: null };
+  const label = childLabel.trim();
+  if (!label) return { parent };
+  const child: Category = {
+    ...parent,
+    id: categoryId(label, [...existing, parent]),
+    label,
+    parent_id: parent.id,
+  };
+  return { parent, child };
+}
+
+/** A follow-up offer only when the payment landed on a top-level category other than Převod. */
+export function shouldOfferSubcategory(categories: Category[], categoryIdValue: string | null | undefined): boolean {
+  if (!categoryIdValue || categoryIdValue === "prevod") return false;
+  const category = categories.find((item) => item.id === categoryIdValue);
+  return Boolean(category && !category.parent_id && category.id !== "prevod");
+}
+
 export function categoryId(label: string, existing: Category[]): string {
   const base =
     label

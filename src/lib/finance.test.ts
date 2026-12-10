@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { addCash, assignCategories, assignCategory, importEmail, splitTransaction } from "./actions";
+import { addCash, addCategories, assignCategories, assignCategory, importEmail, splitTransaction } from "./actions";
 import { allocatePaycheck } from "./allocate";
 import { queueLabel, shortPlace } from "./format";
 import { MORE_ROWS, TABS } from "./places";
@@ -9,7 +9,7 @@ import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
 import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
-import { ICON_GROUPS, asksForSubcategory, subcategoryStepFor } from "./categories";
+import { ICON_GROUPS, asksForSubcategory, newCategoryWithOptionalChild, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
 import { mergeCategoryLists, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
@@ -306,6 +306,24 @@ describe("subcategories", () => {
     expect(subcategoryStepFor(categories, "restaurace")).toBeNull();
     expect(subcategoryStepFor(categories, "prevod")).toBeNull();
     expect(subcategoryStepFor(categories, "vklad")).toBeNull();
+    expect(shouldOfferSubcategory(categories, "auto")).toBe(true);
+    expect(shouldOfferSubcategory(categories, "nafta")).toBe(false);
+    expect(shouldOfferSubcategory(categories, "prevod")).toBe(false);
+  });
+
+  it("creates the parent and the child together when the subcategory name is filled", () => {
+    const existing = [{ id: "auto", label: "Auto", icon: "car" as const, tint: "#fff", color: "#000" }];
+    const draft = { label: "Zdraví", icon: "heart" as const, tint: "#fff", color: "#000" };
+    expect(newCategoryWithOptionalChild(existing, draft, "  ").child).toBeUndefined();
+    const pair = newCategoryWithOptionalChild(existing, draft, "Lékárna");
+    expect(pair.parent.id).toBe("zdravi");
+    expect(pair.child).toMatchObject({ label: "Lékárna", parent_id: "zdravi" });
+    const state = createDemoState(NOW);
+    const payment = state.transactions[0];
+    expect(payment).toBeTruthy();
+    const next = assignCategories(addCategories(state, [pair.parent, pair.child!], NOW), [payment!.id], pair.child!.id, NOW);
+    expect(next.settings.categories.some((item) => item.id === "zdravi")).toBe(true);
+    expect(next.transactions.find((row) => row.id === payment!.id)?.category).toBe(pair.child!.id);
   });
 
   it("moves several payments onto one subcategory", () => {

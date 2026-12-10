@@ -1,4 +1,4 @@
-const CACHE = "muj-zivot-v18";
+const CACHE = "muj-zivot-v19";
 const BASE = "/moje-finance";
 const NETWORK_TIMEOUT_MS = 4000;
 

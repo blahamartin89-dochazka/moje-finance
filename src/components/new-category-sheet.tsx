@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
 import { Button } from "./ui/button";
-import { CATEGORY_COLORS, categoryId } from "@/lib/categories";
+import { CATEGORY_COLORS, categoryId, newCategoryWithOptionalChild } from "@/lib/categories";
 import type { Category, CategoryIcon } from "@/lib/types";
 
 export function NewCategorySheet({
@@ -16,9 +16,10 @@ export function NewCategorySheet({
   existing: Category[];
   parent?: Category;
   onClose: () => void;
-  onSave: (category: Category) => void;
+  onSave: (category: Category, child?: Category) => void;
 }) {
   const [name, setName] = useState("");
+  const [childName, setChildName] = useState("");
   const [icon, setIcon] = useState<CategoryIcon>(parent?.icon ?? "gift");
   const inherited = CATEGORY_COLORS.findIndex((item) => item.color === parent?.color);
   const [colorIndex, setColorIndex] = useState(inherited >= 0 ? inherited : 0);
@@ -32,7 +33,12 @@ export function NewCategorySheet({
       setError("Napiš název.");
       return;
     }
-    onSave({ ...draft, id: categoryId(label, existing), label, parent_id: parent?.id ?? null });
+    if (parent) {
+      onSave({ ...draft, id: categoryId(label, existing), label, parent_id: parent.id });
+      return;
+    }
+    const pair = newCategoryWithOptionalChild(existing, { label, icon, color: palette.color, tint: palette.tint }, childName);
+    onSave(pair.parent, pair.child);
   }
 
   return (
@@ -52,6 +58,18 @@ export function NewCategorySheet({
           className="mt-1 h-11 w-full rounded-xl bg-white px-3 text-base font-normal text-[#1c1c1e] outline-none ring-[#007AFF] focus-visible:ring-2"
         />
       </label>
+      {!parent && (
+        <label className="mt-4 block text-[13px] font-semibold text-[#8e8e93]">
+          Podkategorie (nepovinné)
+          <input
+            value={childName}
+            onChange={(event) => setChildName(event.target.value)}
+            aria-label="Podkategorie"
+            placeholder="např. Lékárna"
+            className="mt-1 h-11 w-full rounded-xl bg-white px-3 text-base font-normal text-[#1c1c1e] outline-none ring-[#007AFF] focus-visible:ring-2"
+          />
+        </label>
+      )}
       <p className="mt-4 text-[13px] font-semibold text-[#8e8e93]">Ikona</p>
       <div className="mt-2 flex items-center gap-3">
         <CategoryMark category={draft} size={44} />

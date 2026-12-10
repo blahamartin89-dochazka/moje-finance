@@ -147,8 +147,14 @@ export function setIncome(state: AppState, month: string, amount: number, now = 
 }
 
 export function addCategory(state: AppState, category: Settings["categories"][number], now = new Date()): AppState {
-  if (state.settings.categories.some((item) => item.id === category.id)) return state;
-  return updateSettings(state, { categories: [...state.settings.categories, category] }, now);
+  return addCategories(state, [category], now);
+}
+
+export function addCategories(state: AppState, categories: Settings["categories"], now = new Date()): AppState {
+  const known = new Set(state.settings.categories.map((item) => item.id));
+  const extra = categories.filter((item) => item.id && !known.has(item.id));
+  if (extra.length === 0) return state;
+  return updateSettings(state, { categories: [...state.settings.categories, ...extra] }, now);
 }
 
 export function setCategoryHidden(state: AppState, id: string, hidden: boolean, now = new Date()): AppState {

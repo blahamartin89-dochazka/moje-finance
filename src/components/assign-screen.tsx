@@ -28,7 +28,7 @@ export function AssignScreen({
   onAdd: (amount: number, categoryId: string) => void;
   onEdit: (id: string) => void;
   onUndo: (id: string) => void;
-  onCreate: (category: Category) => void;
+  onCreate: (category: Category, child?: Category) => void;
   onDone?: () => void;
 }) {
   const [creating, setCreating] = useState(false);
@@ -200,8 +200,8 @@ export function AssignScreen({
           existing={state.settings.categories}
           parent={parentPick ? state.settings.categories.find((item) => item.id === parentPick) : undefined}
           onClose={() => setCreating(false)}
-          onSave={(category) => {
-            onCreate(category);
+          onSave={(category, child) => {
+            onCreate(category, child);
             setCreating(false);
             setParentPick(null);
           }}

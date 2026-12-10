@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, House, LayoutGrid, LineChart, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
+import { NewCategorySheet } from "./new-category-sheet";
 import { CategoriesScreen } from "./categories-screen";
 import { CategoryDetail } from "./category-detail";
 import { AuthScreen } from "./auth-screen";
@@ -15,6 +16,7 @@ import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen, SettingsPanel } from "./paycheck-screen";
 import { PaymentSheet } from "./payment-sheet";
 import {
+  addCategories,
   addCategory,
   assignCategories,
   addCash,
@@ -32,7 +34,7 @@ import {
   updateTransaction,
 } from "@/lib/actions";
 import { APP_VERSION, CHANGELOG } from "@/lib/version";
-import { ensureTransferCategory } from "@/lib/categories";
+import { childCategories, ensureTransferCategory, shouldOfferSubcategory } from "@/lib/categories";
 import { pragueMonthKey, queueLabel, shiftMonth } from "@/lib/format";
 import { createDemoState } from "@/lib/sample";
 import { unassignedPayments } from "@/lib/select";
@@ -53,6 +55,8 @@ export function FinanceApp() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [subOffer, setSubOffer] = useState<{ ids: string[]; parentId: string; token: number } | null>(null);
+  const [subCreating, setSubCreating] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [localOnly, setLocalOnly] = useState(false);
@@ -266,6 +270,21 @@ export function FinanceApp() {
     setState({ ...state, month: shiftMonth(state.month, delta) });
   }
 
+  useEffect(() => {
+    if (!subOffer || subCreating) return;
+    const timer = window.setTimeout(() => setSubOffer(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [subOffer, subCreating]);
+
+  function noteParentAssignment(next: AppState, ids: string[], categoryId: string) {
+    if (!shouldOfferSubcategory(next.settings.categories, categoryId) || ids.length === 0) {
+      setSubOffer(null);
+      return;
+    }
+    setSubCreating(false);
+    setSubOffer({ ids, parentId: categoryId, token: Date.now() });
+  }
+
   function openMore(page: MorePage) {
     if (page === "novinky") {
       setShowNews(true);
@@ -353,12 +372,12 @@ export function FinanceApp() {
             />
           )}
           {tab === "kategorie" && (
-            <CategoriesScreen
-              state={state}
-              now={now}
-              onOpen={setCategoryId}
-              onCreate={(created) => commit(addCategory(state, created, now))}
-            />
+                <CategoriesScreen
+                  state={state}
+                  now={now}
+                  onOpen={setCategoryId}
+                  onCreate={(created) => commit(addCategories(state, created, now))}
+                />
           )}
           {tab === "investice" && (
             <InvestmentsScreen localRows={state.transactions} active={tab === "investice"} signedIn={Boolean(accountEmail)} />
@@ -485,9 +504,11 @@ export function FinanceApp() {
             onHidden={(id, hidden) => commit(setCategoryHidden(state, id, hidden, now))}
             onCreate={(created) => commit(addCategory(state, created, now))}
             onOpenPayment={setEditingId}
-            onMove={(ids, categoryId, created) => {
-              const base = created ? addCategory(state, created, now) : state;
-              commit(assignCategories(base, ids, categoryId, now));
+            onMove={(ids, categoryIdValue, created) => {
+              const base = created?.length ? addCategories(state, created, now) : state;
+              const next = assignCategories(base, ids, categoryIdValue, now);
+              commit(next);
+              noteParentAssignment(next, ids, categoryIdValue);
             }}
           />
         )}
@@ -526,21 +547,79 @@ export function FinanceApp() {
           </div>
         )}
 
+        {subOffer && (
+          <div className="absolute inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-50 rounded-2xl bg-[#1c1c1e] px-3 py-3 text-white shadow-lg">
+            <p className="text-[15px] font-semibold">Přidat do podkategorie?</p>
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+              {childCategories(state.settings.categories, subOffer.parentId).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="h-11 shrink-0 rounded-full bg-white/15 px-4 text-[15px] font-semibold"
+                  onClick={() => {
+                    commit(assignCategories(state, subOffer.ids, item.id, now));
+                    setSubOffer(null);
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="h-11 shrink-0 rounded-full bg-white px-4 text-[15px] font-semibold text-[#1c1c1e]"
+                onClick={() => setSubCreating(true)}
+              >
+                + Nová podkategorie
+              </button>
+            </div>
+          </div>
+        )}
+        {subCreating && subOffer && state.settings.categories.some((item) => item.id === subOffer.parentId) && (
+          <div className="fixed inset-y-0 left-1/2 z-[70] w-full max-w-[430px] -translate-x-1/2">
+            <NewCategorySheet
+              existing={state.settings.categories}
+              parent={state.settings.categories.find((item) => item.id === subOffer.parentId)}
+              onClose={() => setSubCreating(false)}
+              onSave={(created) => {
+                const next = assignCategories(addCategory(state, created, now), subOffer.ids, created.id, now);
+                commit(next);
+                setSubCreating(false);
+                setSubOffer(null);
+              }}
+            />
+          </div>
+        )}
+
         {assigning && (
           <div className="absolute inset-0 z-40 overflow-y-auto bg-[#f2f2f7]">
             <AssignScreen
               state={state}
               now={now}
               onDone={() => setAssigning(false)}
-              onAssign={(id, categoryId) => commit(assignCategory(state, id, categoryId, now))}
+              onAssign={(id, categoryIdValue) => {
+                const next = assignCategory(state, id, categoryIdValue, now);
+                commit(next);
+                noteParentAssignment(next, [id], categoryIdValue);
+              }}
               onSplit={(id, part1, category1, category2) => commit(splitTransaction(state, id, part1, category1, category2, now))}
-              onAdd={(amount, categoryId) => commit(addCash(state, amount, categoryId, now))}
+              onAdd={(amount, categoryIdValue) => {
+                const next = addCash(state, amount, categoryIdValue, now);
+                commit(next);
+                const added = next.transactions.find((row) => !state.transactions.some((item) => item.id === row.id));
+                if (added) noteParentAssignment(next, [added.id], categoryIdValue);
+              }}
               onEdit={setEditingId}
-              onUndo={(id) => commit(updateTransaction(state, id, { category: null }, now))}
-              onCreate={(category) => {
+              onUndo={(id) => {
+                setSubOffer(null);
+                commit(updateTransaction(state, id, { category: null }, now));
+              }}
+              onCreate={(category, child) => {
                 const current = unassignedPayments(state.transactions)[0];
-                const withCategory = addCategory(state, category, now);
-                commit(current ? assignCategory(withCategory, current.id, category.id, now) : withCategory);
+                const withCategory = addCategories(state, child ? [category, child] : [category], now);
+                const target = child?.id ?? category.id;
+                const next = current ? assignCategory(withCategory, current.id, target, now) : withCategory;
+                commit(next);
+                if (current) noteParentAssignment(next, [current.id], target);
               }}
             />
           </div>
@@ -550,11 +629,18 @@ export function FinanceApp() {
           payment={editing}
           categories={state.settings.categories}
           onClose={() => setEditingId(null)}
-          onCreate={(category) => {
+          onCreate={(category, child) => {
             if (!editing) return;
-            commit(updateTransaction(addCategory(state, category, now), editing.id, { category: category.id }, now));
+            const target = child?.id ?? category.id;
+            const next = updateTransaction(addCategories(state, child ? [category, child] : [category], now), editing.id, { category: target }, now);
+            commit(next);
+            noteParentAssignment(next, [editing.id], target);
           }}
-          onSave={(id, patch) => commit(updateTransaction(state, id, patch, now))}
+          onSave={(id, patch) => {
+            const next = updateTransaction(state, id, patch, now);
+            commit(next);
+            if (patch.category) noteParentAssignment(next, [id], patch.category);
+          }}
           onDelete={(id) => {
             const rows = state.transactions.filter((row) => row.id === id || row.split_parent_id === id);
             commit(deleteTransaction(state, id));

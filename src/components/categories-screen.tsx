@@ -16,7 +16,7 @@ export function CategoriesScreen({
   state: AppState;
   now: Date;
   onOpen: (id: string) => void;
-  onCreate: (category: Category) => void;
+  onCreate: (categories: Category[]) => void;
 }) {
   const browse = categoryBrowse(state);
   const [hiddenOpen, setHiddenOpen] = useState(false);
@@ -62,8 +62,8 @@ export function CategoriesScreen({
         <NewCategorySheet
           existing={state.settings.categories}
           onClose={() => setCreating(false)}
-          onSave={(category) => {
-            onCreate(category);
+          onSave={(category, child) => {
+            onCreate(child ? [category, child] : [category]);
             setCreating(false);
           }}
         />
