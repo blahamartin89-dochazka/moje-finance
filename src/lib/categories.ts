@@ -1,4 +1,113 @@
-import type { Category } from "./types";
+import type { Category, CategoryIcon } from "./types";
+
+export type IconChoice = { id: CategoryIcon; label: string };
+
+export const ICON_GROUPS: { title: string; icons: IconChoice[] }[] = [
+  {
+    title: "Jídlo a pití",
+    icons: [
+      { id: "cart", label: "Košík" },
+      { id: "utensils", label: "Příbor" },
+      { id: "coffee", label: "Káva" },
+      { id: "beer", label: "Pivo" },
+      { id: "pizza", label: "Pizza" },
+    ],
+  },
+  {
+    title: "Auto a doprava",
+    icons: [
+      { id: "car", label: "Auto" },
+      { id: "fuel", label: "Nafta" },
+      { id: "wrench", label: "Klíč" },
+      { id: "parking", label: "Parkování" },
+      { id: "train", label: "Vlak" },
+      { id: "bus", label: "Autobus" },
+      { id: "plane", label: "Letadlo" },
+    ],
+  },
+  {
+    title: "Domov",
+    icons: [
+      { id: "home", label: "Dům" },
+      { id: "bolt", label: "Elektřina" },
+      { id: "water", label: "Voda" },
+      { id: "wifi", label: "Wifi" },
+      { id: "sofa", label: "Gauč" },
+      { id: "tools", label: "Nářadí" },
+    ],
+  },
+  {
+    title: "Rodina a děti",
+    icons: [
+      { id: "user", label: "Osoba" },
+      { id: "child", label: "Dítě" },
+      { id: "baby", label: "Miminko" },
+      { id: "school", label: "Škola" },
+      { id: "toy", label: "Hračka" },
+    ],
+  },
+  {
+    title: "Zdraví",
+    icons: [
+      { id: "pill", label: "Lék" },
+      { id: "pulse", label: "Tep" },
+      { id: "dentist", label: "Zubař" },
+      { id: "heart", label: "Srdce" },
+    ],
+  },
+  {
+    title: "Zábava a předplatné",
+    icons: [
+      { id: "tv", label: "Televize" },
+      { id: "music", label: "Hudba" },
+      { id: "game", label: "Hra" },
+      { id: "film", label: "Film" },
+      { id: "ticket", label: "Vstupenka" },
+    ],
+  },
+  {
+    title: "Oblečení a nákupy",
+    icons: [
+      { id: "shirt", label: "Oblečení" },
+      { id: "bag", label: "Taška" },
+    ],
+  },
+  {
+    title: "Dárky a svátky",
+    icons: [
+      { id: "gift", label: "Dárek" },
+      { id: "tree", label: "Stromeček" },
+      { id: "party", label: "Oslava" },
+    ],
+  },
+  { title: "Zvířata", icons: [{ id: "paw", label: "Tlapka" }] },
+  {
+    title: "Sport",
+    icons: [
+      { id: "dumbbell", label: "Činka" },
+      { id: "bike", label: "Kolo" },
+      { id: "football", label: "Míč" },
+    ],
+  },
+  {
+    title: "Peníze",
+    icons: [
+      { id: "wallet", label: "Peněženka" },
+      { id: "piggy", label: "Pokladnička" },
+      { id: "chart", label: "Graf" },
+      { id: "card", label: "Karta" },
+    ],
+  },
+  {
+    title: "Ostatní",
+    icons: [
+      { id: "phone", label: "Telefon" },
+      { id: "book", label: "Kniha" },
+      { id: "star", label: "Hvězda" },
+      { id: "dots", label: "Tečky" },
+    ],
+  },
+];
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: "nakupy", label: "Nákupy", icon: "bag", tint: "#E7F0FF", color: "#3478F6" },
@@ -28,7 +137,7 @@ export const CATEGORY_COLORS = [
   { color: "#8E8E93", tint: "#F2F2F7" },
 ] as const;
 
-export const CATEGORY_ICONS: Category["icon"][] = ["bag", "utensils", "car", "home", "user", "dots", "gift", "star", "heart", "plane"];
+export const CATEGORY_ICONS: CategoryIcon[] = ICON_GROUPS.flatMap((group) => group.icons.map((item) => item.id));
 
 export function offeredCategories(categories: Category[]): Category[] {
   return categories.filter((item) => !item.hidden && !item.parent_id);

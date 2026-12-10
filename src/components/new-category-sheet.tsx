@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { CategoryMark } from "./category-mark";
+import { IconPicker } from "./icon-picker";
 import { Button } from "./ui/button";
-import { CATEGORY_COLORS, CATEGORY_ICONS, categoryId } from "@/lib/categories";
+import { CATEGORY_COLORS, categoryId } from "@/lib/categories";
 import type { Category, CategoryIcon } from "@/lib/types";
 
 export function NewCategorySheet({
@@ -52,19 +53,11 @@ export function NewCategorySheet({
         />
       </label>
       <p className="mt-4 text-[13px] font-semibold text-[#8e8e93]">Ikona</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {CATEGORY_ICONS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            aria-label={item}
-            onClick={() => setIcon(item)}
-            className={`grid h-11 w-11 place-items-center rounded-2xl ${icon === item ? "ring-2 ring-[#007AFF]" : "bg-white"}`}
-          >
-            <CategoryMark category={{ ...draft, icon: item }} size={36} />
-          </button>
-        ))}
+      <div className="mt-2 flex items-center gap-3">
+        <CategoryMark category={draft} size={44} />
+        <span className="text-[15px] text-[#6d6d72]">Vybraná ikona</span>
       </div>
+      <IconPicker icon={icon} color={palette.color} tint={palette.tint} onIcon={setIcon} />
       <p className="mt-4 text-[13px] font-semibold text-[#8e8e93]">Barva</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {CATEGORY_COLORS.map((item, index) => (

@@ -8,6 +8,7 @@ import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
 import { categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
+import { ICON_GROUPS } from "./categories";
 import { mergeCategoryLists, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
@@ -288,6 +289,16 @@ describe("categories", () => {
       [{ id: "nafta", label: "Nafta", icon: "car", tint: "#fff", color: "#000" }],
     );
     expect(withParent[0]?.parent_id).toBe("auto");
+  });
+
+  it("offers the old icons plus a themed set of about forty", () => {
+    const ids = ICON_GROUPS.flatMap((group) => group.icons.map((item) => item.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBeGreaterThanOrEqual(40);
+    expect(ids).toEqual(expect.arrayContaining(["bag", "utensils", "car", "home", "user", "dots", "gift", "star", "heart", "plane"]));
+    expect(ICON_GROUPS.map((group) => group.title)).toEqual(
+      expect.arrayContaining(["Jídlo a pití", "Auto a doprava", "Domov", "Dárky a svátky", "Ostatní"]),
+    );
   });
 });
 

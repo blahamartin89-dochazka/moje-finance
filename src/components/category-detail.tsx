@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { CategoryMark } from "./category-mark";
+import { IconPicker } from "./icon-picker";
 import { Button } from "./ui/button";
+import { CATEGORY_COLORS } from "@/lib/categories";
 import { formatKc, formatListDate, formatMoney, monthKeyOf } from "@/lib/format";
 import { categoryReport, isRefund } from "@/lib/select";
-import type { AppState, Category } from "@/lib/types";
+import type { AppState, Category, CategoryIcon } from "@/lib/types";
 
 export function CategoryDetail({
   state,
@@ -19,13 +21,12 @@ export function CategoryDetail({
   category: Category;
   now: Date;
   onClose: () => void;
-  onRename: (id: string, label: string) => void;
+  onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
   onHidden: (id: string, hidden: boolean) => void;
 }) {
   const [focus, setFocus] = useState<string | null>(null);
   const report = categoryReport(state, category.id, state.month);
   const children = state.settings.categories.filter((item) => item.parent_id === category.id);
-  const [name, setName] = useState("");
   const [confirmHide, setConfirmHide] = useState(false);
   const target = focus ? state.settings.categories.find((item) => item.id === focus) ?? category : category;
   const shown = focus ? report.payments.filter((payment) => payment.category === focus) : report.payments;
@@ -92,26 +93,7 @@ export function CategoryDetail({
           })
         )}
       </div>
-      <label className="mt-4 block text-[13px] font-semibold text-[#8e8e93]">
-        Přejmenovat
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-label="Nový název"
-          placeholder="Nový název"
-          className="mt-1 h-11 w-full rounded-xl bg-white px-3 text-base font-normal text-[#1c1c1e] outline-none"
-        />
-      </label>
-      <Button
-        type="button"
-        className="mt-3 w-full"
-        onClick={() => {
-          const label = name.trim();
-          if (label) onRename(target.id, label);
-        }}
-      >
-        Uložit název
-      </Button>
+      <CategoryEditor key={target.id} category={target} onRename={onRename} />
       {confirmHide ? (
         <div className="mt-3 space-y-2">
           <p className="text-[14px] text-[#8e8e93]">
@@ -129,6 +111,70 @@ export function CategoryDetail({
           {target.hidden ? "Zobrazit znovu" : focus ? "Skrýt podkategorii" : "Skrýt kategorii"}
         </Button>
       )}
+    </div>
+  );
+}
+
+function CategoryEditor({
+  category,
+  onRename,
+}: {
+  category: Category;
+  onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
+}) {
+  const [name, setName] = useState("");
+  const [icon, setIcon] = useState<CategoryIcon>(category.icon);
+  const [color, setColor] = useState(category.color);
+  const [tint, setTint] = useState(category.tint);
+
+  function save() {
+    const label = name.trim();
+    const patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string } = {};
+    if (label && label !== category.label) patch.label = label;
+    if (icon !== category.icon) patch.icon = icon;
+    if (color !== category.color || tint !== category.tint) {
+      patch.color = color;
+      patch.tint = tint;
+    }
+    if (Object.keys(patch).length === 0) return;
+    onRename(category.id, patch);
+    setName("");
+  }
+
+  return (
+    <div className="mt-4">
+      <p className="text-[13px] font-semibold text-[#8e8e93]">{category.parent_id ? `Upravuješ ${category.label}` : "Upravit kategorii"}</p>
+      <label className="mt-2 block text-[13px] font-semibold text-[#8e8e93]">
+        Přejmenovat
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          aria-label="Nový název"
+          placeholder={category.label}
+          className="mt-1 h-11 w-full rounded-xl bg-white px-3 text-base font-normal text-[#1c1c1e] outline-none"
+        />
+      </label>
+      <p className="mt-4 text-[13px] font-semibold text-[#8e8e93]">Ikona</p>
+      <IconPicker icon={icon} color={color} tint={tint} onIcon={setIcon} />
+      <p className="mt-4 text-[13px] font-semibold text-[#8e8e93]">Barva</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {CATEGORY_COLORS.map((item, index) => (
+          <button
+            key={item.color}
+            type="button"
+            aria-label={`Barva ${index + 1}`}
+            onClick={() => {
+              setColor(item.color);
+              setTint(item.tint);
+            }}
+            className={`h-11 w-11 rounded-full ${color === item.color ? "ring-2 ring-[#1c1c1e] ring-offset-2" : ""}`}
+            style={{ background: item.color }}
+          />
+        ))}
+      </div>
+      <Button type="button" className="mt-3 w-full" onClick={save}>
+        Uložit
+      </Button>
     </div>
   );
 }
