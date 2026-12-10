@@ -19,6 +19,7 @@ export function AssignScreen({
   onEdit,
   onUndo,
   onCreate,
+  onDone,
 }: {
   state: AppState;
   now: Date;
@@ -28,6 +29,7 @@ export function AssignScreen({
   onEdit: (id: string) => void;
   onUndo: (id: string) => void;
   onCreate: (category: Category) => void;
+  onDone?: () => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [parentPick, setParentPick] = useState<string | null>(null);
@@ -66,9 +68,14 @@ export function AssignScreen({
 
   return (
     <div className="px-5 pt-[max(14px,env(safe-area-inset-top))] pb-8">
-      <header className="mb-4 flex items-center justify-between">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e]">Přiřadit</h1>
         <div className="flex items-center gap-2">
+          {onDone && (
+            <button type="button" onClick={onDone} className="press h-11 rounded-full bg-[#007AFF] px-4 text-[16px] font-semibold text-white">
+              Hotovo
+            </button>
+          )}
           <button
             type="button"
             aria-label="Přidat hotovost"

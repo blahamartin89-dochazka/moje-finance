@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { addCash, assignCategory, importEmail, splitTransaction } from "./actions";
 import { allocatePaycheck } from "./allocate";
 import { queueLabel, shortPlace } from "./format";
+import { MORE_ROWS, TABS } from "./places";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
@@ -23,6 +24,13 @@ const settings: Settings = {
   categories: [],
   updated_at: NOW.toISOString(),
 };
+
+describe("places", () => {
+  it("keeps five tabs and puts výplata, smlouvy and nastavení under Více", () => {
+    expect(TABS.map((tab) => tab.label)).toEqual(["Přehled", "Platby", "Kategorie", "Investice", "Více"]);
+    expect(MORE_ROWS.map((row) => row.label)).toEqual(expect.arrayContaining(["Výplata", "Smlouvy", "Nastavení", "Co je nového"]));
+  });
+});
 
 describe("allocatePaycheck", () => {
   it("pays the card, then splits the rest evenly for the sample salary", () => {
@@ -63,7 +71,9 @@ describe("sample month", () => {
   const state = createDemoState(NOW);
 
   it("matches the approved category totals and the recent list", () => {
-    expect(categoryTotals(state).map((item) => [item.category.id, item.total])).toEqual([
+    const totals = categoryTotals(state);
+    expect(totals.slice(0, 3).map((item) => item.category.id)).toEqual(["nakupy", "auto", "restaurace"]);
+    expect(totals.map((item) => [item.category.id, item.total])).toEqual([
       ["nakupy", 4280],
       ["auto", 1495],
       ["restaurace", 1066],

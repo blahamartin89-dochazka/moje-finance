@@ -1,6 +1,10 @@
-export const APP_VERSION = "muj-zivot-v16";
+export const APP_VERSION = "muj-zivot-v17";
 
 export const CHANGELOG = [
+  "Přehled ukáže jen tenhle měsíc: příjem, útratu, zbytek a rezervu.",
+  "Platby jsou jeden seznam. Nepřiřazené otevřeš nahoře.",
+  "Kategorie mají vlastní záložku.",
+  "Výplata, smlouvy a nastavení jsou ve Více.",
   "Platbu v kategorii jde otevřít a přesunout. V Platbách je seznam kategorií.",
   "Kategorie bez podkategorií se přiřadí hned. Novou podkategorii přidáš v detailu.",
   "U kategorie i podkategorie je víc ikon a jde změnit ikonu i barvu.",

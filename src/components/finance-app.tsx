@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { FileText, House, LineChart, Settings, Wallet } from "lucide-react";
+import { Ellipsis, House, LayoutGrid, LineChart, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
 import { CategoriesScreen } from "./categories-screen";
 import { CategoryDetail } from "./category-detail";
@@ -9,6 +9,7 @@ import { AuthScreen } from "./auth-screen";
 import { ContractsScreen } from "./contracts-screen";
 import { HomeScreen } from "./home-screen";
 import { InvestmentsScreen } from "./investments-screen";
+import { MoreMenu, UpcomingScreen, type MorePage } from "./more-screen";
 import { NewPasswordScreen } from "./new-password-screen";
 import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen, SettingsPanel } from "./paycheck-screen";
@@ -41,13 +42,13 @@ import { ensureAppConfig, getSupabase, hasSupabaseConfig } from "@/lib/supabase"
 import { pushState, syncWithSupabase } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
 
-type Tab = "prehled" | "platby" | "investice" | "smlouvy" | "nastaveni";
-type MoneyView = "mesic" | "priradit" | "vyplata" | "kategorie";
+type Tab = "prehled" | "platby" | "kategorie" | "investice" | "vice";
 
 export function FinanceApp() {
   const [state, setState] = useState<AppState | null>(null);
   const [tab, setTab] = useState<Tab>("prehled");
-  const [moneyView, setMoneyView] = useState<MoneyView>("mesic");
+  const [morePage, setMorePage] = useState<MorePage | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -264,6 +265,15 @@ export function FinanceApp() {
     setState({ ...state, month: shiftMonth(state.month, delta) });
   }
 
+  function openMore(page: MorePage) {
+    if (page === "novinky") {
+      setShowNews(true);
+      return;
+    }
+    setMorePage(page);
+    setTab("vice");
+  }
+
   function finishRecovery() {
     clearRecoveryPending();
     recoveryRef.current = false;
@@ -314,132 +324,113 @@ export function FinanceApp() {
                   return next;
                 });
               }}
-              onOpen={(target) => {
-                if (target === "penize") {
-                  setMoneyView("mesic");
-                  setTab("platby");
-                } else if (target === "priradit") {
-                  setMoneyView("priradit");
-                  setTab("platby");
-                } else if (target === "nastaveni") setTab("nastaveni");
-                else setTab(target);
+              onOpenPlatby={() => setTab("platby")}
+              onOpenVyplata={() => openMore("vyplata")}
+              onOpenInvestice={() => setTab("investice")}
+              onOpenCategory={(id) => {
+                setTab("kategorie");
+                setCategoryId(id);
               }}
             />
           )}
           {tab === "platby" && (
-            <div>
-              <div className="sticky top-0 z-10 grid grid-cols-4 gap-1 bg-[#f2f2f7]/95 px-3 pt-[max(10px,env(safe-area-inset-top))] pb-2 backdrop-blur">
-                {(
-                  [
-                    ["mesic", "Měsíc"],
-                    ["priradit", "Přiřadit"],
-                    ["vyplata", "Výplata"],
-                    ["kategorie", "Kategorie"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setMoneyView(id)}
-                    className={`flex h-11 items-center justify-center rounded-full px-0.5 text-[13px] leading-none font-semibold whitespace-nowrap ${moneyView === id ? "bg-[#1c1c1e] text-white" : "bg-white text-[#1c1c1e]"}`}
-                  >
-                    {label}
-                    {id === "priradit" && queueCount > 0 ? ` ${queueCount}` : ""}
-                  </button>
-                ))}
-              </div>
-              {moneyView === "mesic" && (
-                <OverviewScreen
-                  state={state}
-                  now={now}
-                  onMonth={changeMonth}
-                  onAssign={() => setMoneyView("priradit")}
-                  onOpen={setEditingId}
-                  onRefresh={() => {
-                    const current = stateRef.current;
-                    if (!current) return;
-                    void syncWithSupabase(current).then((result) => {
-                      if (result.status === "ok") setState(result.state);
-                      else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
-                    });
-                  }}
-                  onUnmerge={(id) => commit(unmergePair(state, id, now))}
-                  onOpenCategory={setCategoryId}
-                />
-              )}
-              {moneyView === "priradit" && (
-                <AssignScreen
-                  state={state}
-                  now={now}
-                  onAssign={(id, categoryId) => commit(assignCategory(state, id, categoryId, now))}
-                  onSplit={(id, part1, category1, category2) => commit(splitTransaction(state, id, part1, category1, category2, now))}
-                  onAdd={(amount, categoryId) => commit(addCash(state, amount, categoryId, now))}
-                  onEdit={setEditingId}
-                  onUndo={(id) => commit(updateTransaction(state, id, { category: null }, now))}
-                  onCreate={(category) => {
-                    const current = unassignedPayments(state.transactions)[0];
-                    const withCategory = addCategory(state, category, now);
-                    commit(current ? assignCategory(withCategory, current.id, category.id, now) : withCategory);
-                  }}
-                />
-              )}
-              {moneyView === "vyplata" && (
-                <PaycheckScreen
-                  state={state}
-                  onMonth={changeMonth}
-                  onIncome={(month, amount) => commit(setIncome(state, month, amount, now))}
-                />
-              )}
-              {moneyView === "kategorie" && (
-                <CategoriesScreen
-                  state={state}
-                  now={now}
-                  onOpen={setCategoryId}
-                  onCreate={(created) => commit(addCategory(state, created, now))}
-                />
-              )}
-            </div>
+            <OverviewScreen
+              state={state}
+              now={now}
+              onMonth={changeMonth}
+              onAssign={() => setAssigning(true)}
+              onOpen={setEditingId}
+              onRefresh={() => {
+                const current = stateRef.current;
+                if (!current) return;
+                void syncWithSupabase(current).then((result) => {
+                  if (result.status === "ok") setState(result.state);
+                  else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
+                });
+              }}
+              onUnmerge={(id) => commit(unmergePair(state, id, now))}
+            />
+          )}
+          {tab === "kategorie" && (
+            <CategoriesScreen
+              state={state}
+              now={now}
+              onOpen={setCategoryId}
+              onCreate={(created) => commit(addCategory(state, created, now))}
+            />
           )}
           {tab === "investice" && (
             <InvestmentsScreen localRows={state.transactions} active={tab === "investice"} signedIn={Boolean(accountEmail)} />
           )}
-          {tab === "smlouvy" && <ContractsScreen signedIn={Boolean(accountEmail)} active={tab === "smlouvy"} />}
-          {tab === "nastaveni" && (
-            <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
-              <h1 className="mb-4 text-[34px] leading-none font-bold tracking-[-0.03em]">Nastavení</h1>
-              <SettingsPanel
-                state={state}
-                onSettings={(patch) => commit(updateSettings(state, patch, now))}
-                onImport={(subject, body) => {
-                  const result = importEmail(state, subject, body, new Date().toISOString(), now);
-                  if (result.ok && result.state !== state) {
-                    commit(result.state);
-                    setMoneyView("priradit");
-                    setTab("platby");
-                  }
-                  return result.message;
-                }}
-                onFresh={() => commit(startFresh(state, now))}
-                onDemo={
-                  accountEmail
-                    ? undefined
-                    : () => {
-                        const demo = restoreDemo(now);
-                        setState({ ...demo, month: pragueMonthKey(now) });
-                        setTab("prehled");
+          {tab === "vice" && (
+            morePage && morePage !== "novinky" ? (
+              <div>
+                <div className="sticky top-0 z-10 bg-[#f2f2f7]/95 px-3 pt-[max(4px,env(safe-area-inset-top))]">
+                  <button type="button" className="min-h-11 px-2 text-[17px] font-semibold text-[#007AFF]" onClick={() => setMorePage(null)}>
+                    Zpět
+                  </button>
+                </div>
+                {morePage === "vyplata" && (
+                  <PaycheckScreen
+                    state={state}
+                    onMonth={changeMonth}
+                    onIncome={(month, amount) => commit(setIncome(state, month, amount, now))}
+                  />
+                )}
+                {morePage === "smlouvy" && <ContractsScreen signedIn={Boolean(accountEmail)} active={tab === "vice"} />}
+                {morePage === "nastaveni" && (
+                  <div className="px-5 pb-8">
+                    <h1 className="mb-4 text-[34px] leading-none font-bold tracking-[-0.03em]">Nastavení</h1>
+                    <SettingsPanel
+                      state={state}
+                      onSettings={(patch) => commit(updateSettings(state, patch, now))}
+                      onImport={(subject, body) => {
+                        const result = importEmail(state, subject, body, new Date().toISOString(), now);
+                        if (result.ok && result.state !== state) {
+                          commit(result.state);
+                          setTab("platby");
+                          setAssigning(true);
+                        }
+                        return result.message;
+                      }}
+                      onFresh={() => commit(startFresh(state, now))}
+                      onDemo={
+                        accountEmail
+                          ? undefined
+                          : () => {
+                              const demo = restoreDemo(now);
+                              setState({ ...demo, month: pragueMonthKey(now) });
+                              setMorePage(null);
+                              setTab("prehled");
+                            }
                       }
-                }
-                accountEmail={accountEmail}
-                onOpenCategory={setCategoryId}
-                onLogout={() => {
-                  const supabase = getSupabase();
-                  void supabase?.auth.signOut();
-                  saveLocalOnly(false);
-                  setLocalOnly(false);
-                  setAccountEmail(null);
-                }}
-              />
-            </div>
+                      accountEmail={accountEmail}
+                      onOpenCategory={setCategoryId}
+                      onLogout={() => {
+                        const supabase = getSupabase();
+                        void supabase?.auth.signOut();
+                        saveLocalOnly(false);
+                        setLocalOnly(false);
+                        setAccountEmail(null);
+                      }}
+                    />
+                  </div>
+                )}
+                {morePage === "blizi" && (
+                  <UpcomingScreen
+                    state={state}
+                    now={now}
+                    signedIn={Boolean(accountEmail)}
+                    onOpen={(target) => {
+                      if (target === "investice") setTab("investice");
+                      else setMorePage("smlouvy");
+                    }}
+                  />
+                )}
+              </div>
+            ) : (
+              <MoreMenu onOpen={openMore} />
+            )
           )}
         </main>
 
@@ -461,19 +452,19 @@ export function FinanceApp() {
           className="relative z-30 flex shrink-0 border-t border-black/10 bg-white px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]"
         >
           <TabButton active={tab === "prehled"} label="Přehled" onClick={() => setTab("prehled")}>
-            <House size={22} strokeWidth={tab === "prehled" ? 2.3 : 1.8} />
+            <House size={20} strokeWidth={tab === "prehled" ? 2.3 : 1.8} />
           </TabButton>
           <TabButton active={tab === "platby"} label="Platby" badge={queueCount} onClick={() => setTab("platby")}>
-            <Wallet size={22} strokeWidth={tab === "platby" ? 2.3 : 1.8} />
+            <Wallet size={20} strokeWidth={tab === "platby" ? 2.3 : 1.8} />
+          </TabButton>
+          <TabButton active={tab === "kategorie"} label="Kategorie" onClick={() => setTab("kategorie")}>
+            <LayoutGrid size={20} strokeWidth={tab === "kategorie" ? 2.3 : 1.8} />
           </TabButton>
           <TabButton active={tab === "investice"} label="Investice" onClick={() => setTab("investice")}>
-            <LineChart size={22} strokeWidth={tab === "investice" ? 2.3 : 1.8} />
+            <LineChart size={20} strokeWidth={tab === "investice" ? 2.3 : 1.8} />
           </TabButton>
-          <TabButton active={tab === "smlouvy"} label="Smlouvy" onClick={() => setTab("smlouvy")}>
-            <FileText size={22} strokeWidth={tab === "smlouvy" ? 2.3 : 1.8} />
-          </TabButton>
-          <TabButton active={tab === "nastaveni"} label="Nastavení" onClick={() => setTab("nastaveni")}>
-            <Settings size={22} strokeWidth={tab === "nastaveni" ? 2.3 : 1.8} />
+          <TabButton active={tab === "vice"} label="Více" onClick={() => { setMorePage(null); setTab("vice"); }}>
+            <Ellipsis size={20} strokeWidth={tab === "vice" ? 2.3 : 1.8} />
           </TabButton>
         </nav>
 
@@ -530,6 +521,26 @@ export function FinanceApp() {
           </div>
         )}
 
+        {assigning && (
+          <div className="absolute inset-0 z-40 overflow-y-auto bg-[#f2f2f7]">
+            <AssignScreen
+              state={state}
+              now={now}
+              onDone={() => setAssigning(false)}
+              onAssign={(id, categoryId) => commit(assignCategory(state, id, categoryId, now))}
+              onSplit={(id, part1, category1, category2) => commit(splitTransaction(state, id, part1, category1, category2, now))}
+              onAdd={(amount, categoryId) => commit(addCash(state, amount, categoryId, now))}
+              onEdit={setEditingId}
+              onUndo={(id) => commit(updateTransaction(state, id, { category: null }, now))}
+              onCreate={(category) => {
+                const current = unassignedPayments(state.transactions)[0];
+                const withCategory = addCategory(state, category, now);
+                commit(current ? assignCategory(withCategory, current.id, category.id, now) : withCategory);
+              }}
+            />
+          </div>
+        )}
+
         <PaymentSheet
           payment={editing}
           categories={state.settings.categories}
@@ -576,7 +587,7 @@ function TabButton({
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       aria-label={badge > 0 ? `${label}, ${queueLabel(badge)}` : label}
-      className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[13px] font-medium ${active ? "text-[#007AFF]" : "text-[#8e8e93]"}`}
+      className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[12px] leading-none font-medium whitespace-nowrap ${active ? "text-[#007AFF]" : "text-[#8e8e93]"}`}
     >
       <span className="relative">
         {children}
