@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { NewCategorySheet } from "./new-category-sheet";
-import { childCategories, offeredCategories } from "@/lib/categories";
+import { asksForSubcategory, childCategories, offeredCategories } from "@/lib/categories";
 import { formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import type { Category, Transaction } from "@/lib/types";
 
@@ -101,7 +101,13 @@ export function PaymentSheet({
                   <button
                     key={category.id}
                     type="button"
-                    onClick={() => setParentPick(category.id)}
+                    onClick={() => {
+                      if (asksForSubcategory(categories, category.id)) {
+                        setParentPick(category.id);
+                        return;
+                      }
+                      if (save({ category: category.id })) onClose();
+                    }}
                     className={`press flex min-h-11 flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
                   >
                     <CategoryMark category={category} size={32} />

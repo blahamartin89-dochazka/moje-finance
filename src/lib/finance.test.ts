@@ -8,7 +8,7 @@ import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
 import { categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
-import { ICON_GROUPS } from "./categories";
+import { ICON_GROUPS, asksForSubcategory } from "./categories";
 import { mergeCategoryLists, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
@@ -274,6 +274,23 @@ describe("subcategories", () => {
     expect(categoryTotals(state, "2026-12")).toEqual([expect.objectContaining({ total: 130 })]);
     expect(categoryTotals(state, "2026-12")[0]?.category.id).toBe("auto");
     expect(incomeReceived(state, "2026-12")).toBe(0);
+  });
+
+  it("asks for the second step only when a visible subcategory exists, and never for Převod", () => {
+    const base = { icon: "car" as const, tint: "#fff", color: "#000" };
+    const categories = [
+      { id: "auto", label: "Auto", ...base },
+      { id: "nafta", label: "Nafta", ...base, parent_id: "auto" },
+      { id: "restaurace", label: "Restaurace", ...base },
+      { id: "domov", label: "Domov", ...base },
+      { id: "skryta", label: "Skrytá", ...base, parent_id: "domov", hidden: true },
+      { id: "prevod", label: "Převod", ...base },
+      { id: "vklad", label: "Vklad", ...base, parent_id: "prevod" },
+    ];
+    expect(asksForSubcategory(categories, "auto")).toBe(true);
+    expect(asksForSubcategory(categories, "restaurace")).toBe(false);
+    expect(asksForSubcategory(categories, "domov")).toBe(false);
+    expect(asksForSubcategory(categories, "prevod")).toBe(false);
   });
 });
 

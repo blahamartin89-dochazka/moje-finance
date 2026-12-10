@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { NewCategorySheet } from "./new-category-sheet";
-import { childCategories, offeredCategories } from "@/lib/categories";
+import { asksForSubcategory, childCategories, offeredCategories } from "@/lib/categories";
 import { SampleBadge } from "./overview-screen";
 import { formatAssignWhen, formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import { unassignedPayments } from "@/lib/select";
@@ -148,7 +148,14 @@ export function AssignScreen({
           <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
           <CategoryGrid
             categories={offeredCategories(state.settings.categories)}
-            onPick={setParentPick}
+            onPick={(categoryId) => {
+              if (asksForSubcategory(state.settings.categories, categoryId)) {
+                setParentPick(categoryId);
+                return;
+              }
+              setUndos((items) => [...items, current.id]);
+              onAssign(current.id, categoryId);
+            }}
             onNew={() => setCreating(true)}
           />
             </>

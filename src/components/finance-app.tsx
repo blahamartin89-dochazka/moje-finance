@@ -481,6 +481,7 @@ export function FinanceApp() {
               )
             }
             onHidden={(id, hidden) => commit(setCategoryHidden(state, id, hidden, now))}
+            onCreate={(created) => commit(addCategory(state, created, now))}
           />
         )}
 

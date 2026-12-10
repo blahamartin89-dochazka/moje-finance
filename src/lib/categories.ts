@@ -147,6 +147,12 @@ export function childCategories(categories: Category[], parentId: string): Categ
   return categories.filter((item) => !item.hidden && item.parent_id === parentId);
 }
 
+/** Second assign step only when this category already has a visible child. Převod never asks. */
+export function asksForSubcategory(categories: Category[], categoryId: string): boolean {
+  if (categoryRoot(categories, categoryId) === "prevod") return false;
+  return childCategories(categories, categoryId).length > 0;
+}
+
 export function categoryRoot(categories: Category[], id: string | null | undefined): string | null {
   if (!id) return null;
   const category = categories.find((item) => item.id === id);

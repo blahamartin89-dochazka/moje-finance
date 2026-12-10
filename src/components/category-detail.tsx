@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
+import { NewCategorySheet } from "./new-category-sheet";
 import { Button } from "./ui/button";
 import { CATEGORY_COLORS } from "@/lib/categories";
 import { formatKc, formatListDate, formatMoney, monthKeyOf } from "@/lib/format";
@@ -16,6 +17,7 @@ export function CategoryDetail({
   onClose,
   onRename,
   onHidden,
+  onCreate,
 }: {
   state: AppState;
   category: Category;
@@ -23,8 +25,10 @@ export function CategoryDetail({
   onClose: () => void;
   onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
   onHidden: (id: string, hidden: boolean) => void;
+  onCreate: (category: Category) => void;
 }) {
   const [focus, setFocus] = useState<string | null>(null);
+  const [addingChild, setAddingChild] = useState(false);
   const report = categoryReport(state, category.id, state.month);
   const children = state.settings.categories.filter((item) => item.parent_id === category.id);
   const [confirmHide, setConfirmHide] = useState(false);
@@ -94,6 +98,22 @@ export function CategoryDetail({
         )}
       </div>
       <CategoryEditor key={target.id} category={target} onRename={onRename} />
+      {!category.parent_id && category.id !== "prevod" && (
+        <button type="button" className="mt-3 min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={() => setAddingChild(true)}>
+          + Podkategorie
+        </button>
+      )}
+      {addingChild && (
+        <NewCategorySheet
+          existing={state.settings.categories}
+          parent={category}
+          onClose={() => setAddingChild(false)}
+          onSave={(created) => {
+            onCreate(created);
+            setAddingChild(false);
+          }}
+        />
+      )}
       {confirmHide ? (
         <div className="mt-3 space-y-2">
           <p className="text-[14px] text-[#8e8e93]">
