@@ -1,2 +1,5 @@
 [functions.finance-apple-pay]
 verify_jwt = false
+
+[functions.finance-contracts-agent]
+verify_jwt = false

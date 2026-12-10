@@ -137,7 +137,95 @@ export function IphoneLink({ signedIn }: { signedIn: boolean }) {
         </li>
       </ol>
       {message && <p className="text-[13px] text-[#8e8e93]">{message}</p>}
+      <AgentToken signedIn={signedIn} />
     </section>
+  );
+}
+
+function AgentToken({ signedIn }: { signedIn: boolean }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [createdAt, setCreatedAt] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const supabase = getSupabase();
+    if (!supabase) return;
+    let cancelled = false;
+    void supabase
+      .from("finance_agent_tokens")
+      .select("created_at")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        if (cancelled || !data?.[0]) return;
+        setCreatedAt(data[0].created_at);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn]);
+
+  async function rotate() {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    setPending(true);
+    setMessage("");
+    const { data: sessionData } = await supabase.auth.getSession();
+    const userId = sessionData.session?.user.id;
+    if (!userId) {
+      setPending(false);
+      setMessage("Nejdřív se přihlas.");
+      return;
+    }
+    const plain = newToken();
+    const tokenHash = await sha256Hex(plain);
+    const removed = await supabase.from("finance_agent_tokens").delete().eq("user_id", userId);
+    if (removed.error) {
+      setPending(false);
+      setMessage("Klíč pro smlouvy se nepodařilo obnovit.");
+      return;
+    }
+    const inserted = await supabase.from("finance_agent_tokens").insert({ user_id: userId, token_hash: tokenHash });
+    setPending(false);
+    if (inserted.error) {
+      setMessage("Klíč pro smlouvy se nepodařilo uložit.");
+      return;
+    }
+    setToken(plain);
+    setCreatedAt(new Date().toISOString());
+  }
+
+  if (!signedIn) return null;
+
+  return (
+    <div className="space-y-2 border-t border-black/[0.06] pt-3">
+      <p className="text-[14px] font-semibold text-[#1c1c1e]">Klíč pro smlouvy</p>
+      <p className="text-[13px] leading-5 text-[#8e8e93]">
+        Tenhle klíč je jen pro asistenta, který čte smlouvy. Apple Pay ho nepoužívá.
+      </p>
+      <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={() => void rotate()}>
+        {pending ? "Připravuji…" : createdAt ? "Obnovit klíč pro smlouvy" : "Vytvořit klíč pro smlouvy"}
+      </Button>
+      {createdAt && !token && (
+        <p className="text-[13px] leading-5 text-[#8e8e93]">Klíč pro smlouvy už existuje. Obnovením se starý zruší.</p>
+      )}
+      {token && (
+        <>
+          <p className="break-all rounded-xl bg-[#f2f2f7] px-3 py-2 font-mono text-[13px]">{token}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={() => void navigator.clipboard.writeText(token).then(() => setMessage("Zkopírováno.")).catch(() => setMessage("Zkopíruj text ručně."))}
+          >
+            Zkopírovat klíč pro smlouvy
+          </Button>
+        </>
+      )}
+      {message && <p className="text-[13px] text-[#8e8e93]">{message}</p>}
+    </div>
   );
 }
 

@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { House, Tags, Wallet } from "lucide-react";
+import { FileText, House, LineChart, Tags, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
 import { AuthScreen } from "./auth-screen";
+import { ContractsScreen } from "./contracts-screen";
+import { InvestmentsScreen } from "./investments-screen";
 import { NewPasswordScreen } from "./new-password-screen";
 import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen } from "./paycheck-screen";
@@ -31,7 +33,7 @@ import { ensureAppConfig, getSupabase, hasSupabaseConfig } from "@/lib/supabase"
 import { pushState, syncWithSupabase } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
 
-type Tab = "prehled" | "priradit" | "vyplata";
+type Tab = "prehled" | "priradit" | "vyplata" | "investice" | "smlouvy";
 
 export function FinanceApp() {
   const [state, setState] = useState<AppState | null>(null);
@@ -222,6 +224,8 @@ export function FinanceApp() {
               onEdit={setEditingId}
             />
           )}
+          {tab === "investice" && <InvestmentsScreen localRows={state.transactions} active={tab === "investice"} />}
+          {tab === "smlouvy" && <ContractsScreen signedIn={Boolean(accountEmail)} active={tab === "smlouvy"} />}
           {tab === "vyplata" && (
             <PaycheckScreen
               state={state}
@@ -274,7 +278,13 @@ export function FinanceApp() {
             <Tags size={23} strokeWidth={tab === "priradit" ? 2.3 : 1.8} />
           </TabButton>
           <TabButton active={tab === "vyplata"} label="Výplata" onClick={() => setTab("vyplata")}>
-            <Wallet size={23} strokeWidth={tab === "vyplata" ? 2.3 : 1.8} />
+            <Wallet size={22} strokeWidth={tab === "vyplata" ? 2.3 : 1.8} />
+          </TabButton>
+          <TabButton active={tab === "investice"} label="Investice" onClick={() => setTab("investice")}>
+            <LineChart size={22} strokeWidth={tab === "investice" ? 2.3 : 1.8} />
+          </TabButton>
+          <TabButton active={tab === "smlouvy"} label="Smlouvy" onClick={() => setTab("smlouvy")}>
+            <FileText size={22} strokeWidth={tab === "smlouvy" ? 2.3 : 1.8} />
           </TabButton>
         </nav>
 
