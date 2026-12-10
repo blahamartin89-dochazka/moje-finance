@@ -193,6 +193,18 @@ export function subcategoryStepFor(categories: Category[], categoryId: string | 
   return root;
 }
 
+/** A payment opens on the main grid. Highlight the category, or its parent, and name the subcategory under that tile. */
+export function paymentSheetMark(
+  categories: Category[],
+  categoryId: string | null | undefined,
+): { parentId: string | null; caption: string | null } {
+  if (!categoryId) return { parentId: null, caption: null };
+  const category = categories.find((item) => item.id === categoryId);
+  if (!category) return { parentId: null, caption: null };
+  if (category.parent_id) return { parentId: category.parent_id, caption: category.label };
+  return { parentId: category.id, caption: null };
+}
+
 export function categoryRoot(categories: Category[], id: string | null | undefined): string | null {
   if (!id) return null;
   const category = categories.find((item) => item.id === id);

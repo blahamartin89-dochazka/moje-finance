@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { NewCategorySheet } from "./new-category-sheet";
-import { asksForSubcategory, assignChoices, childCategories, isIncomeCategory, subcategoryStepFor } from "@/lib/categories";
+import { asksForSubcategory, assignChoices, childCategories, isIncomeCategory, paymentSheetMark } from "@/lib/categories";
 import { parseMoney, shortPlace } from "@/lib/format";
 import { incomeDetailLabel, paymentRole, paymentRoleLabel } from "@/lib/select";
 import { MoneyAmount } from "./money-amount";
@@ -44,9 +44,8 @@ export function PaymentSheet({
     setAmountText(String(Math.round(payment.amount)));
     setArmed(false);
     setError("");
-    setParentPick(subcategoryStepFor(categories, payment.category));
+    setParentPick(null);
     // Only when this payment opens. A later category edit must not wipe the form.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payment]);
 
   const amount = parseMoney(amountText);
@@ -94,26 +93,29 @@ export function PaymentSheet({
             <Input aria-label="Účet" value={account} onChange={(event) => setAccount(event.target.value)} placeholder="Účet" />
             <Input aria-label="Poznámka" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Poznámka" />
             {parentPick ? (
-              <div className="grid grid-cols-2 gap-2">
-                {childCategories(categories, parentPick).map((category) => (
-                  <button key={category.id} type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === category.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (save({ category: category.id })) onClose(); }}>
-                    {category.label}
+              <div>
+                <button type="button" className="press mb-2 flex min-h-11 w-full items-center rounded-2xl bg-[#e8f1ff] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setParentPick(null)}>
+                  ← Všechny kategorie
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  {childCategories(categories, parentPick).map((category) => (
+                    <button key={category.id} type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === category.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (save({ category: category.id })) onClose(); }}>
+                      {category.label}
+                    </button>
+                  ))}
+                  <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === parentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (save({ category: parentPick })) onClose(); }}>
+                    Bez podkategorie
                   </button>
-                ))}
-                <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === parentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (save({ category: parentPick })) onClose(); }}>
-                  Bez podkategorie
-                </button>
-                <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
-                  + Nová podkategorie
-                </button>
-                <button type="button" className="press min-h-11 rounded-2xl px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setParentPick(null)}>
-                  Zpět
-                </button>
+                  <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
+                    + Nová podkategorie
+                  </button>
+                </div>
               </div>
             ) : (
             <div className="grid grid-cols-3 gap-2 pt-1">
               {assignChoices(categories, payment.direction).map((category) => {
-                const active = payment.category === category.id || payment.category && categories.find((item) => item.id === payment.category)?.parent_id === category.id;
+                const mark = paymentSheetMark(categories, payment.category);
+                const active = category.id === mark.parentId;
                 return (
                   <button
                     key={category.id}
@@ -129,6 +131,7 @@ export function PaymentSheet({
                   >
                     <CategoryMark category={category} size={32} />
                     <span className="text-[12px] font-semibold text-[#1c1c1e]">{category.label}</span>
+                    {active && mark.caption ? <span className="text-center text-[11px] font-medium text-[#3a3a3c]">{mark.caption}</span> : null}
                   </button>
                 );
               })}

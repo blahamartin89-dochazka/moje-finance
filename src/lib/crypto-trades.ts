@@ -34,19 +34,13 @@ export type BitcoinReport = {
   averageCzk: number | null;
   salesYearCzk: number;
   salesLimitCzk: number;
-  computedBtc: number;
   holdingBtc: number;
-  corrected: boolean;
-  referenceTotal: number | null;
-  referenceDiffers: boolean;
-  referenceLine: string | null;
+  holdingLine: string | null;
   trades: BitcoinTradeRow[];
 };
 
-const REFERENCE_TOLERANCE_UNITS = 1000;
-
 export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], month: string): BitcoinReport {
-  const btc = trades.filter((row) => row.asset.toUpperCase() === "BTC" && (row.side === "buy" || row.side === "sell"));
+  const btc = trades.filter((row) => isBtc(row.asset) && (row.side === "buy" || row.side === "sell"));
   const buys = btc.filter((row) => row.side === "buy");
   const sells = btc.filter((row) => row.side === "sell");
   const year = month.slice(0, 4);
@@ -55,15 +49,12 @@ export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], 
   const monthSells = sells.filter(inMonth);
   const totalBuyBtc = sum(buys, (row) => row.quantity);
   const totalBuyCzk = sum(buys, (row) => row.price_czk);
-  const computedBtc = roundBtc(totalBuyBtc - sum(sells, (row) => row.quantity));
-  const correction = latestHolding(
-    holdings.filter((row) => placeOf(row) == null),
-    "BTC",
-  );
-  const trezor = latestHolding(holdings.filter((row) => placeOf(row) === "trezor"), "BTC");
-  const anycoin = latestHolding(holdings.filter((row) => placeOf(row) === "anycoin"), "BTC");
-  const referenceTotal = trezor && anycoin ? roundBtc(trezor.quantity + anycoin.quantity) : null;
-  const referenceDiffers = referenceTotal != null && Math.abs(units(computedBtc) - units(referenceTotal)) > REFERENCE_TOLERANCE_UNITS;
+  const snapshot = btcSnapshot(holdings);
+  const later = snapshot.asOf
+    ? btc.filter((row) => Date.parse(row.traded_at) > Date.parse(snapshot.asOf!))
+    : [];
+  const laterDelta = sum(later.filter((row) => row.side === "buy"), (row) => row.quantity) - sum(later.filter((row) => row.side === "sell"), (row) => row.quantity);
+  const yearSells = trades.filter((row) => row.side === "sell" && monthKeyOf(row.traded_at).startsWith(year));
   return {
     monthBuyBtc: roundBtc(sum(monthBuys, (row) => row.quantity)),
     monthBuyCzk: roundCzk(sum(monthBuys, (row) => row.price_czk)),
@@ -72,27 +63,67 @@ export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], 
     totalBuyBtc: roundBtc(totalBuyBtc),
     totalBuyCzk: roundCzk(totalBuyCzk),
     averageCzk: totalBuyBtc > 0 ? Math.round(totalBuyCzk / totalBuyBtc) : null,
-    salesYearCzk: roundCzk(sum(sells.filter((row) => monthKeyOf(row.traded_at).startsWith(year)), (row) => row.price_czk)),
+    salesYearCzk: roundCzk(sum(yearSells, (row) => row.price_czk)),
     salesLimitCzk: SALE_EXEMPTION_CZK,
-    computedBtc,
-    holdingBtc: correction ? roundBtc(correction.quantity) : computedBtc,
-    corrected: Boolean(correction),
-    referenceTotal,
-    referenceDiffers,
-    referenceLine: referenceDiffers && trezor && anycoin ? formatReferenceLine(trezor.quantity, anycoin.quantity) : null,
+    holdingBtc: roundBtc(snapshot.quantity + laterDelta),
+    holdingLine: snapshot.asOf ? holdingLine(snapshot.asOf, snapshot.places) : null,
     trades: [...btc]
       .sort((a, b) => b.traded_at.localeCompare(a.traded_at))
       .map((row) => ({ ...row, freeAt: row.side === "buy" ? addYears(row.traded_at, TAX_FREE_YEARS) : null })),
   };
 }
 
-export function latestHolding(rows: CryptoHolding[], asset: string): CryptoHolding | null {
-  let best: CryptoHolding | null = null;
-  for (const row of rows) {
-    if (row.asset.toUpperCase() !== asset.toUpperCase()) continue;
-    if (!best || row.as_of > best.as_of || (row.as_of === best.as_of && row.created_at > best.created_at)) best = row;
+function btcSnapshot(holdings: CryptoHolding[]): { quantity: number; asOf: string | null; places: { label: string; quantity: number }[] } {
+  const latest = new Map<string, CryptoHolding>();
+  for (const row of holdings) {
+    if (!isBtc(row.asset)) continue;
+    const key = row.note?.trim().toLowerCase() ?? "";
+    const prev = latest.get(key);
+    if (!prev || row.as_of > prev.as_of || (row.as_of === prev.as_of && row.created_at > prev.created_at)) latest.set(key, row);
   }
-  return best;
+  const blank = latest.get("") ?? null;
+  const named = [...latest.entries()].filter(([key]) => key !== "");
+  const namedAsOf = named.reduce((max, [, row]) => (row.as_of > max ? row.as_of : max), "");
+  if (blank && blank.as_of > namedAsOf) {
+    return { quantity: blank.quantity, asOf: blank.as_of, places: [] };
+  }
+  const places = named
+    .map(([, row]) => ({ label: placeLabel(row.note ?? ""), quantity: row.quantity, asOf: row.as_of }))
+    .sort((a, b) => placeRank(a.label) - placeRank(b.label) || a.label.localeCompare(b.label, "cs"));
+  const asOf = places.reduce((max, place) => (place.asOf > max ? place.asOf : max), "");
+  return {
+    quantity: sum(places, (place) => place.quantity),
+    asOf: asOf || null,
+    places: places.map(({ label, quantity }) => ({ label, quantity })),
+  };
+}
+
+function holdingLine(asOf: string, places: { label: string; quantity: number }[]): string {
+  const date = `stav k ${formatCzechDate(asOf)}`;
+  if (places.length === 0) return date;
+  return `${date} · ${places.map((place) => `${place.label} ${formatBtc(place.quantity)}`).join(" · ")}`;
+}
+
+function placeLabel(note: string): string {
+  const key = note.trim().toLowerCase();
+  if (key === "trezor") return "Trezor";
+  if (key === "anycoin") return "Anycoin";
+  return note.trim();
+}
+
+function placeRank(label: string): number {
+  if (label === "Trezor") return 0;
+  if (label === "Anycoin") return 1;
+  return 2;
+}
+
+function isBtc(asset: string): boolean {
+  return asset.toUpperCase() === "BTC";
+}
+
+function formatCzechDate(iso: string): string {
+  const parts = pragueParts(new Date(iso));
+  return `${parts.day}. ${parts.month}. ${parts.year}`;
 }
 
 export function formatBtc(quantity: number): string {
@@ -102,25 +133,12 @@ export function formatBtc(quantity: number): string {
   return `${negative ? "-" : ""}${whole}${trimmed ? `,${trimmed}` : ""} BTC`;
 }
 
-export function formatReferenceLine(trezor: number, anycoin: number): string {
-  return `Trezor ${formatBtc(trezor)} · Anycoin ${formatBtc(anycoin)} · celkem ${formatBtc(roundBtc(trezor + anycoin))}`;
-}
-
 function sum<T>(rows: T[], pick: (row: T) => number): number {
   return rows.reduce((total, row) => total + pick(row), 0);
 }
 
-function placeOf(row: CryptoHolding): "trezor" | "anycoin" | null {
-  const note = row.note?.trim().toLowerCase();
-  return note === "trezor" || note === "anycoin" ? note : null;
-}
-
-function units(value: number): number {
-  return Math.round(value * 1e8);
-}
-
 function roundBtc(value: number): number {
-  return units(value) / 1e8;
+  return Math.round(value * 1e8) / 1e8;
 }
 
 function roundCzk(value: number): number {

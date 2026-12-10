@@ -22,7 +22,7 @@ export function BitcoinSection({
 }) {
   const report = bitcoinReport(trades, holdings, month);
   const price = useBtcPrice();
-  const holding = report.corrected ? report.holdingBtc : report.computedBtc;
+  const holding = report.holdingBtc;
   const value = price && holding > 0 ? Math.round(holding * price.czk) : null;
   const gain = price && report.averageCzk != null && holding > 0 ? Math.round(holding * (price.czk - report.averageCzk)) : null;
 
@@ -34,13 +34,10 @@ export function BitcoinSection({
         <Figure label="Dokoupeno tento měsíc" primary={formatKc(report.monthBuyCzk)} secondary={formatBtc(report.monthBuyBtc)} />
         <Figure label="Prodáno tento měsíc" primary={formatKc(report.monthSellCzk)} secondary={formatBtc(report.monthSellBtc)} />
         <Figure label="Celkem nakoupeno" primary={formatBtc(report.totalBuyBtc)} secondary={formatKc(report.totalBuyCzk)} />
-        <Figure label="Průměrná nákupní cena" primary={report.averageCzk == null ? "—" : formatKc(report.averageCzk)} secondary="za 1 BTC" />
+        <Figure label="Průměrná nákupní cena (nákupy přes Anycoin)" primary={report.averageCzk == null ? "—" : formatKc(report.averageCzk)} secondary="za 1 BTC" />
       </div>
-      <p className="mt-3 text-[15px] font-semibold">
-        Máš {formatBtc(report.computedBtc)}
-        {report.corrected ? ` · opraveno na ${formatBtc(report.holdingBtc)}` : ""}
-      </p>
-      {report.referenceLine && <p className="mt-1 text-[13px] text-[#8e8e93]">{report.referenceLine}</p>}
+      <p className="mt-3 text-[15px] font-semibold">Máš {formatBtc(report.holdingBtc)}</p>
+      {report.holdingLine && <p className="mt-1 text-[13px] text-[#8e8e93]">{report.holdingLine}</p>}
       {value != null && (
         <p className="mt-1 text-[22px] leading-none font-bold tabular-nums">Hodnota teď ≈ {formatKc(value)}</p>
       )}
@@ -141,7 +138,7 @@ function CorrectionForm({ signedIn, onSaved }: { signedIn: boolean; onSaved: () 
   }
   return (
     <div className="mt-3">
-      <p className="text-[13px] text-[#8e8e93]">Nepovinné. Stav z obchodů se použije, dokud sem nezapíšeš jiné množství.</p>
+      <p className="text-[13px] text-[#8e8e93]">Nepovinné. Trezor a Anycoin se sečtou. Sem můžeš zapsat jiný stav k dnešku.</p>
       <input
         value={text}
         onChange={(event) => setText(event.target.value)}
