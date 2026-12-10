@@ -35,6 +35,7 @@ import {
   updateTransaction,
 } from "@/lib/actions";
 import { APP_VERSION, CHANGELOG } from "@/lib/version";
+import { highestSeen, unseenNews } from "@/lib/news";
 import { childCategories, ensureTransferCategory, shouldOfferSubcategory } from "@/lib/categories";
 import { pragueMonthKey, queueLabel, shiftMonth } from "@/lib/format";
 import { createDemoState } from "@/lib/sample";
@@ -66,7 +67,7 @@ export function FinanceApp() {
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
-  const [showNews, setShowNews] = useState(false);
+  const [newsMode, setNewsMode] = useState<null | "new" | "all">(null);
   const [now, setNow] = useState(() => new Date());
   const stateRef = useRef<AppState | null>(null);
   const recoveryRef = useRef(false);
@@ -196,9 +197,20 @@ export function FinanceApp() {
 
   useEffect(() => {
     setHideAmounts(window.localStorage.getItem("mojeFinance.hideAmounts") === "1");
-    const seen = window.localStorage.getItem("mz-seen-changelog");
-    if (seen !== APP_VERSION) setShowNews(true);
   }, []);
+
+  const seenChangelog = highestSeen(
+    typeof window === "undefined" ? null : window.localStorage.getItem("mz-seen-changelog"),
+    state?.settings.changelog_seen,
+  );
+  const freshNews = unseenNews(CHANGELOG, seenChangelog);
+  useEffect(() => {
+    if (freshNews.length === 0) {
+      setNewsMode((mode) => (mode === "new" ? null : mode));
+      return;
+    }
+    setNewsMode((mode) => mode ?? "new");
+  }, [freshNews.length, seenChangelog]);
 
   useEffect(() => {
     if (!accountEmail) return;
@@ -288,7 +300,7 @@ export function FinanceApp() {
 
   function openMore(page: MorePage) {
     if (page === "novinky") {
-      setShowNews(true);
+      setNewsMode("all");
       return;
     }
     setMorePage(page);
@@ -324,6 +336,15 @@ export function FinanceApp() {
     );
   }
 
+  function dismissNews() {
+    window.localStorage.setItem("mz-seen-changelog", APP_VERSION);
+    setNewsMode(null);
+    if (!state || state.settings.changelog_seen === APP_VERSION) return;
+    commit(updateSettings(state, { changelog_seen: APP_VERSION }, now));
+  }
+
+  const newsItems = newsMode === "all" ? CHANGELOG : freshNews;
+
   return (
     <FxProvider transactions={state.transactions}>
     <div className="min-h-dvh bg-[#e4e4e9] text-[#1c1c1e]" data-hide-amounts={hideAmounts ? "1" : "0"}>
@@ -331,7 +352,7 @@ export function FinanceApp() {
         {banner && (
           <p className="bg-[#fff6dd] px-5 py-2 text-center text-[13px] text-[#6d5a1e]">{banner}</p>
         )}
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-screen={tab}>
+        <main className={`min-h-0 flex-1 overscroll-contain ${newsMode ? "overflow-hidden" : "overflow-y-auto"}`} data-screen={tab}>
           {tab === "prehled" && (
             <HomeScreen
               state={state}
@@ -515,24 +536,21 @@ export function FinanceApp() {
           />
         )}
 
-        {showNews && (
-          <div className="absolute inset-0 z-50 flex items-end bg-black/30 p-4">
-            <div className="w-full rounded-3xl bg-white p-5">
-              <h2 className="text-[22px] font-bold">Co je nového</h2>
-              <ul className="mt-3 space-y-2 text-[15px] leading-5">
-                {CHANGELOG.map((item) => (
-                  <li key={item}>{item}</li>
+        {newsMode && newsItems.length > 0 && (
+          <div className="absolute inset-0 z-50 flex items-end overflow-hidden overscroll-none bg-black/30 p-4">
+            <div className="flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-3xl bg-white p-5">
+              <h2 className="shrink-0 text-[22px] font-bold">Co je nového</h2>
+              <ul className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 text-[15px] leading-5">
+                {newsItems.map((item) => (
+                  <li key={`${item.version}-${item.text}`}>{item.text}</li>
                 ))}
               </ul>
               <button
                 type="button"
-                className="mt-4 min-h-11 w-full rounded-full bg-[#007AFF] text-[15px] font-semibold text-white"
-                onClick={() => {
-                  window.localStorage.setItem("mz-seen-changelog", APP_VERSION);
-                  setShowNews(false);
-                }}
+                className="mt-4 min-h-11 w-full shrink-0 rounded-full bg-[#007AFF] text-[15px] font-semibold text-white"
+                onClick={dismissNews}
               >
-                Rozumím
+                Zavřít
               </button>
             </div>
           </div>

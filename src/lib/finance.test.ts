@@ -11,7 +11,7 @@ import { createDemoState } from "./sample";
 import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
 import { ICON_GROUPS, asksForSubcategory, newCategoryWithOptionalChild, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
 import { bookFromTexts } from "./fx-load";
-import { mergeCategoryLists, mergeTransactions } from "./sync";
+import { mergeCategoryLists, mergeSettings, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
 const NOW = new Date("2026-11-28T18:00:00+01:00");
@@ -31,6 +31,12 @@ describe("places", () => {
   it("keeps five tabs and puts výplata, smlouvy and nastavení under Více", () => {
     expect(TABS.map((tab) => tab.label)).toEqual(["Přehled", "Platby", "Kategorie", "Investice", "Více"]);
     expect(MORE_ROWS.map((row) => row.label)).toEqual(expect.arrayContaining(["Výplata", "Smlouvy", "Nastavení", "Co je nového"]));
+  });
+
+  it("keeps the further Co je nového version when settings are merged", () => {
+    const older = { ...settings, updated_at: "2026-12-02T00:00:00Z", changelog_seen: "muj-zivot-v21" };
+    const newer = { ...settings, updated_at: "2026-12-03T00:00:00Z", changelog_seen: "muj-zivot-v18" };
+    expect(mergeSettings(newer, older).changelog_seen).toBe("muj-zivot-v21");
   });
 });
 

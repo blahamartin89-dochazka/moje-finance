@@ -2,6 +2,7 @@ import type { AppState, IncomeRow, Settings, Transaction } from "./types";
 import { DEFAULT_CATEGORIES } from "./categories";
 import { getSupabase } from "./supabase";
 import { pragueMonthKey } from "./format";
+import { highestSeen } from "./news";
 
 export type SyncResult =
   | { status: "ok"; state: AppState }
@@ -107,6 +108,7 @@ export function mergeSettings(local: Settings, remote: Settings | null): Setting
     reserve_target: asNumber(newer.reserve_target),
     reserve_current: asNumber(newer.reserve_current),
     categories: mergeCategoryLists(newer.categories ?? [], older.categories ?? []),
+    changelog_seen: highestSeen(local.changelog_seen, remote.changelog_seen),
   };
 }
 
@@ -123,6 +125,7 @@ function settingsFromRow(row: Record<string, unknown> | null, fallback: Settings
         ? (row.categories as Settings["categories"])
         : fallback.categories,
     updated_at: typeof row.updated_at === "string" ? row.updated_at : fallback.updated_at,
+    changelog_seen: typeof row.changelog_seen === "string" ? row.changelog_seen : null,
   };
 }
 

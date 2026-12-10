@@ -96,6 +96,8 @@ export type Settings = {
   reserve_current: number;
   categories: Category[];
   updated_at: string;
+  /** Last closed Co je nového version, such as muj-zivot-v21. */
+  changelog_seen?: string | null;
 };
 
 export type IncomeRow = {
