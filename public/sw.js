@@ -1,4 +1,4 @@
-const CACHE = "muj-zivot-v4";
+const CACHE = "muj-zivot-v5";
 const BASE = "/moje-finance";
 
 self.addEventListener("install", (event) => {

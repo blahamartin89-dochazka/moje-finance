@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { contractMatches, groupContracts, nearestDeadline, paymentFact } from "./contracts";
+import { contractMatches, groupContracts, nearestDeadline, paymentFact, shortenFileName } from "./contracts";
+
+describe("file names", () => {
+  it("keeps the extension and does not grow without a limit", () => {
+    const name = "Smlouva-o-sdruzene-dodavce-elektriny-CEZ-Sonov-2024-finalni-verze.pdf";
+    const short = shortenFileName(name, 32);
+    expect(short.endsWith(".pdf")).toBe(true);
+    expect(short.includes("…")).toBe(true);
+    expect(short.length).toBeLessThanOrEqual(32);
+    expect(shortenFileName("kratke.pdf")).toBe("kratke.pdf");
+  });
+});
 
 describe("contracts", () => {
   const cez = {

@@ -125,7 +125,7 @@ export function HomeScreen({
       <button type="button" onClick={() => onOpen("smlouvy")} className="surface mb-3 w-full px-4 py-4 text-left">
         <p className="text-[13px] font-medium text-[#8e8e93]">Smlouvy</p>
         <p className="mt-1 text-[17px] font-semibold">{contractCount === 1 ? "1 smlouva" : `${contractCount} smluv`}</p>
-        <p className="mt-1 text-[14px] text-[#3a3a3c]">
+        <p className="mt-1 line-clamp-2 break-words text-[14px] text-[#3a3a3c]">
           {nextContract ? `Další termín: ${nextContract}` : "Žádný blízký termín"}
           {waiting > 0 ? ` · ${waiting} se zpracovává` : ""}
         </p>
@@ -150,7 +150,7 @@ export function HomeScreen({
             {deadlines.map((item) => (
               <li key={`${item.when}-${item.text}`}>
                 <button type="button" className="flex w-full items-center justify-between gap-3 py-2 text-left" onClick={() => onOpen(item.target)}>
-                  <span className="text-[15px]">{item.text}</span>
+                  <span className="line-clamp-2 min-w-0 break-words text-[15px]">{item.text}</span>
                   <span className="shrink-0 text-[14px] font-semibold text-[#8e8e93]">{formatYmd(item.when)}</span>
                 </button>
               </li>

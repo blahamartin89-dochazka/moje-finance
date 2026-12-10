@@ -8,6 +8,7 @@ import {
   contractMatches,
   contractTypeLabel,
   groupContracts,
+  shortenFileName,
   nearestDeadline,
   paymentFact,
   type ContractTypeId,
@@ -239,6 +240,40 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
     await refresh();
   }
 
+  async function downloadFile(path: string, name: string) {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    setMessage("");
+    const signed = await supabase.storage.from("finance-contracts").createSignedUrl(path, 120, { download: name });
+    if (signed.error || !signed.data?.signedUrl) {
+      setMessage("Soubor se nepodařilo stáhnout.");
+      return;
+    }
+    try {
+      const response = await fetch(signed.data.signedUrl);
+      if (!response.ok) throw new Error("download");
+      const blob = await response.blob();
+      const file = new File([blob], name, { type: blob.type || "application/octet-stream" });
+      const share = { files: [file], title: name };
+      if (navigator.canShare?.(share)) {
+        await navigator.share(share);
+        return;
+      }
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = name;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(href);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setMessage("Soubor se nepodařilo stáhnout.");
+    }
+  }
+
   async function openFile(path: string) {
     const supabase = getSupabase();
     if (!supabase) return;
@@ -332,7 +367,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
         {step === 3 && (
           <>
             <h1 className="mt-3 text-[28px] font-bold tracking-[-0.03em]">Soubory</h1>
-            <p className="mt-2 text-[14px] text-[#8e8e93]">{draftName.trim() || contractTypeLabel(kind)}</p>
+            <p className="mt-2 line-clamp-2 break-words text-[14px] text-[#8e8e93]">{draftName.trim() || contractTypeLabel(kind)}</p>
             <label className="surface mt-4 block px-4 py-4 text-center text-[16px] font-semibold">
               Vyfotit
               <input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(event) => addDraft(event.target.files)} />
@@ -343,7 +378,9 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
             </label>
             <ul className="mt-3 space-y-1 text-[14px] text-[#3a3a3c]">
               {draftFiles.map((file) => (
-                <li key={`${file.name}-${file.size}`}>{file.name}</li>
+                <li key={`${file.name}-${file.size}`} className="line-clamp-2 min-w-0 break-all" title={file.name}>
+                  {shortenFileName(file.name)}
+                </li>
               ))}
             </ul>
             <Button type="button" className="mt-4 w-full" disabled={pending} onClick={() => void createContract()}>
@@ -369,7 +406,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
         <button type="button" className="text-[15px] font-semibold text-[#007AFF]" onClick={() => { setOpenId(null); setEditing(false); setMovingFile(null); }}>
           Zpět
         </button>
-        <h1 className="mt-3 text-[28px] font-bold tracking-[-0.03em]">{cardName(open)}</h1>
+        <h1 className="mt-3 line-clamp-2 break-words text-[28px] font-bold tracking-[-0.03em]">{cardName(open)}</h1>
         <p className="mt-1 text-[14px] text-[#8e8e93]">{terms ? contractTypeLabel(open.type) : "Zpracovávám…"}</p>
 
         {editing ? (
@@ -418,13 +455,18 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
         <h2 className="mt-5 text-[13px] font-semibold tracking-wide text-[#8e8e93] uppercase">Soubory</h2>
         <ul className="mt-2 space-y-2">
           {open.finance_contract_files.map((file) => (
-            <li key={file.id} className="surface flex items-center justify-between gap-3 px-4 py-3">
-              <button type="button" className="text-left text-[15px] font-semibold text-[#007AFF]" onClick={() => void openFile(file.storage_path)}>
-                {file.file_name}
+            <li key={file.id} className="surface min-w-0 px-4 py-3">
+              <button type="button" className="block w-full min-w-0 text-left text-[15px] font-semibold text-[#007AFF]" onClick={() => void openFile(file.storage_path)} title={file.file_name}>
+                <span className="line-clamp-2 break-all">{shortenFileName(file.file_name)}</span>
               </button>
-              <button type="button" className="shrink-0 text-[13px] font-semibold text-[#8e8e93]" onClick={() => { setMovingFile(file.id); setMoveTarget(null); }}>
-                Přesunout
-              </button>
+              <div className="mt-2 flex gap-4">
+                <button type="button" className="text-[14px] font-semibold text-[#007AFF]" onClick={() => void downloadFile(file.storage_path, file.file_name)}>
+                  Stáhnout
+                </button>
+                <button type="button" className="text-[14px] font-semibold text-[#8e8e93]" onClick={() => { setMovingFile(file.id); setMoveTarget(null); }}>
+                  Přesunout
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -435,11 +477,13 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
 
         {movingFile && (
           <div className="surface mt-3 space-y-2 px-4 py-4">
-            <p className="text-[15px] font-semibold">Přesunout soubor do</p>
+            <p className="line-clamp-2 break-all text-[15px] font-semibold">
+              Přesunout {shortenFileName(open.finance_contract_files.find((file) => file.id === movingFile)?.file_name ?? "soubor")}
+            </p>
             {others.length === 0 && <p className="text-[14px] text-[#8e8e93]">Není kam. Nejdřív přidej druhou smlouvu.</p>}
             {others.map((contract) => (
-              <button key={contract.id} type="button" onClick={() => setMoveTarget(contract.id)} className={`block w-full rounded-xl px-3 py-2 text-left text-[15px] ${moveTarget === contract.id ? "bg-[#007AFF] text-white" : "bg-[#f2f2f7]"}`}>
-                {cardName(contract)}
+              <button key={contract.id} type="button" onClick={() => setMoveTarget(contract.id)} className={`block w-full min-w-0 rounded-xl px-3 py-2 text-left text-[15px] ${moveTarget === contract.id ? "bg-[#007AFF] text-white" : "bg-[#f2f2f7]"}`}>
+                <span className="line-clamp-2 break-words">{cardName(contract)}</span>
               </button>
             ))}
             {moveTarget && (
@@ -483,7 +527,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
       {groups.length === 0 && <p className="text-[15px] text-[#8e8e93]">{query.trim() ? "Nic neodpovídá hledání." : "Zatím žádná smlouva."}</p>}
       {groups.map((group) => (
         <section key={group.id} className="mb-5">
-          <h2 className="mb-2 px-1 text-[13px] font-semibold tracking-wide text-[#8e8e93] uppercase">
+          <h2 className="mb-2 line-clamp-2 break-words px-1 text-[13px] font-semibold tracking-wide text-[#8e8e93] uppercase">
             {group.label} · {group.items.length}
           </h2>
           <div className="space-y-2">
@@ -492,13 +536,13 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
               const Icon = ICONS[isType(contract.type) ? contract.type : "jine"];
               const facts = [paymentFact(terms), nearestDeadline(terms)].filter(Boolean);
               return (
-                <button key={contract.id} type="button" onClick={() => setOpenId(contract.id)} className="surface flex w-full items-center gap-3 px-4 py-3 text-left">
+                <button key={contract.id} type="button" onClick={() => setOpenId(contract.id)} className="surface flex w-full min-w-0 items-center gap-3 overflow-hidden px-4 py-3 text-left">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#f2f2f7]">
                     <Icon size={20} />
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[17px] font-semibold">{cardName(contract)}</span>
-                    <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 block break-words text-[17px] font-semibold">{cardName(contract)}</span>
+                    <span className="mt-0.5 line-clamp-2 block break-words text-[13px] text-[#8e8e93]">
                       {terms ? facts.map((fact) => (typeof fact === "string" ? fact : `${fact?.label} ${formatYmd(fact?.when ?? "")}`)).join(" · ") || contractTypeLabel(contract.type) : "Zpracovávám…"}
                     </span>
                   </span>
