@@ -1,4 +1,5 @@
 import { categoryRoot } from "./categories";
+import { crownQuote, type FxBook } from "./fx";
 import { monthKeyOf } from "./format";
 import type { AppState, Category, Transaction } from "./types";
 
@@ -28,33 +29,43 @@ function rollupId(categories: Category[], categoryId: string): string {
   return categoryRoot(categories, categoryId) ?? categoryId;
 }
 
-export function categoryTotals(state: AppState, month = state.month): { category: Category; total: number }[] {
-  const sums = new Map<string, number>();
+export function categoryTotals(state: AppState, month = state.month, fx: FxBook | null = null): { category: Category; total: number; approx: boolean; pending: boolean }[] {
+  const sums = new Map<string, { total: number; approx: boolean; pending: boolean }>();
   const parentIds = splitParents(state.transactions);
   for (const row of state.transactions) {
     if (row.duplicate_of || parentIds.has(row.id) || !row.category) continue;
-    if (!isCzk(row) || rollupId(state.settings.categories, row.category) === "prevod" || monthKeyOf(row.booked_at) !== month) continue;
+    if (rollupId(state.settings.categories, row.category) === "prevod" || monthKeyOf(row.booked_at) !== month) continue;
     const bucket = rollupId(state.settings.categories, row.category);
-    const sign = row.direction === "in" ? -1 : 1;
-    sums.set(bucket, (sums.get(bucket) ?? 0) + sign * row.amount);
+    const slot = sums.get(bucket) ?? { total: 0, approx: false, pending: false };
+    addCrown(slot, row, fx, true);
+    sums.set(bucket, slot);
   }
   return state.settings.categories
     .filter((category) => !category.parent_id)
-    .map((category) => ({ category, total: Math.round(sums.get(category.id) ?? 0) }))
-    .filter((item) => item.total !== 0)
+    .map((category) => {
+      const slot = sums.get(category.id) ?? { total: 0, approx: false, pending: false };
+      return { category, ...slot, total: Math.round(slot.total) };
+    })
+    .filter((item) => item.total !== 0 || item.pending)
     .sort((a, b) => b.total - a.total || a.category.label.localeCompare(b.category.label, "cs"));
 }
 
-export function spentInMonth(state: AppState, month = state.month): number {
-  return categoryTotals(state, month).reduce((sum, item) => sum + item.total, 0);
+export function spentInMonth(state: AppState, month = state.month, fx: FxBook | null = null): number {
+  return categoryTotals(state, month, fx).reduce((sum, item) => sum + item.total, 0);
 }
 
-/** Outgoing payments in another currency this month. They stay out of the crown totals. */
-export function foreignSpending(state: AppState, month = state.month): Array<{ currency: string; amount: number }> {
+export function spentMeta(state: AppState, month = state.month, fx: FxBook | null = null): { approx: boolean; pending: boolean } {
+  const totals = categoryTotals(state, month, fx);
+  return { approx: totals.some((item) => item.approx), pending: totals.some((item) => item.pending) || fxPending(state, month, fx) };
+}
+
+/** Currencies that cannot be turned into crowns, such as an unread XXX amount. */
+export function foreignSpending(state: AppState, month = state.month, fx: FxBook | null = null): Array<{ currency: string; amount: number }> {
   const sums = new Map<string, number>();
   for (const row of spendingRows(state.transactions)) {
+    if (monthKeyOf(row.booked_at) !== month) continue;
+    if (crownQuote(row.amount, row.currency, row.booked_at, fx).status !== "unknown") continue;
     const code = currencyOf(row);
-    if (code === "CZK" || monthKeyOf(row.booked_at) !== month) continue;
     sums.set(code, (sums.get(code) ?? 0) + row.amount);
   }
   return [...sums.entries()]
@@ -62,16 +73,35 @@ export function foreignSpending(state: AppState, month = state.month): Array<{ c
     .sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
+export function fxPending(state: AppState, month = state.month, fx: FxBook | null = null): boolean {
+  const parentIds = splitParents(state.transactions);
+  return state.transactions.some(
+    (row) =>
+      !row.duplicate_of &&
+      !parentIds.has(row.id) &&
+      monthKeyOf(row.booked_at) === month &&
+      crownQuote(row.amount, row.currency, row.booked_at, fx).status === "loading",
+  );
+}
+
 function splitParents(transactions: Transaction[]): Set<string> {
   return new Set(transactions.map((row) => row.split_parent_id).filter((value): value is string => Boolean(value)));
 }
 
-function isCzk(row: Transaction): boolean {
-  return currencyOf(row) === "CZK";
-}
-
 function currencyOf(row: Transaction): string {
   return (row.currency || "CZK").toUpperCase();
+}
+
+function addCrown(slot: { total: number; approx: boolean; pending: boolean }, row: Transaction, fx: FxBook | null, signed: boolean) {
+  const quote = crownQuote(row.amount, row.currency, row.booked_at, fx);
+  if (quote.status === "loading") {
+    slot.pending = true;
+    return;
+  }
+  if (quote.status === "unknown") return;
+  const sign = signed && row.direction === "in" ? -1 : 1;
+  slot.total += sign * quote.czk;
+  if (quote.status === "converted") slot.approx = true;
 }
 
 export function recentPayments(state: AppState): Transaction[] {
@@ -87,23 +117,28 @@ function inCategory(categories: Category[], rowCategory: string, selected: strin
   return categories.find((item) => item.id === rowCategory)?.parent_id === selected;
 }
 
-export function categoryReport(state: AppState, categoryId: string, month: string) {
+export function categoryReport(state: AppState, categoryId: string, month: string, fx: FxBook | null = null) {
   const year = month.slice(0, 4);
   const parentIds = splitParents(state.transactions);
   const rows = state.transactions.filter(
     (row) => !row.duplicate_of && !parentIds.has(row.id) && row.category && inCategory(state.settings.categories, row.category, categoryId),
   );
-  const sum = (list: Transaction[]) =>
-    Math.round(
-      list
-        .filter((row) => (row.currency || "CZK").toUpperCase() === "CZK")
-        .reduce((total, row) => total + (row.direction === "in" ? -row.amount : row.amount), 0),
-    );
+  const sum = (list: Transaction[]) => {
+    const slot = { total: 0, approx: false, pending: false };
+    for (const row of list) addCrown(slot, row, fx, true);
+    return { czk: Math.round(slot.total), approx: slot.approx, pending: slot.pending };
+  };
   const inMonth = rows.filter((row) => monthKeyOf(row.booked_at) === month);
   const inYear = rows.filter((row) => monthKeyOf(row.booked_at).startsWith(year));
+  const monthSum = sum(inMonth);
+  const yearSum = sum(inYear);
   return {
-    monthCzk: sum(inMonth),
-    yearCzk: sum(inYear),
+    monthCzk: monthSum.czk,
+    yearCzk: yearSum.czk,
+    monthApprox: monthSum.approx,
+    yearApprox: yearSum.approx,
+    monthPending: monthSum.pending,
+    yearPending: yearSum.pending,
     payments: [...inYear].sort((a, b) => b.booked_at.localeCompare(a.booked_at)),
   };
 }
@@ -113,17 +148,29 @@ export type CategoryBrowseRow = {
   depth: 0 | 1;
   monthCzk: number;
   yearCzk: number;
+  monthApprox: boolean;
+  yearApprox: boolean;
+  pending: boolean;
   parentLabel: string | null;
 };
 
 /** Every category for the Kategorie list. Parents include their children. Hidden rows are separate. */
-export function categoryBrowse(state: AppState, month = state.month): { visible: CategoryBrowseRow[]; hidden: CategoryBrowseRow[] } {
+export function categoryBrowse(state: AppState, month = state.month, fx: FxBook | null = null): { visible: CategoryBrowseRow[]; hidden: CategoryBrowseRow[] } {
   const categories = state.settings.categories;
   const visible: CategoryBrowseRow[] = [];
   const hidden: CategoryBrowseRow[] = [];
   const row = (category: Category, depth: 0 | 1, parentLabel: string | null): CategoryBrowseRow => {
-    const report = categoryReport(state, category.id, month);
-    return { category, depth, monthCzk: report.monthCzk, yearCzk: report.yearCzk, parentLabel };
+    const report = categoryReport(state, category.id, month, fx);
+    return {
+      category,
+      depth,
+      monthCzk: report.monthCzk,
+      yearCzk: report.yearCzk,
+      monthApprox: report.monthApprox,
+      yearApprox: report.yearApprox,
+      pending: report.monthPending || report.yearPending,
+      parentLabel,
+    };
   };
   for (const root of categories.filter((item) => !item.parent_id)) {
     const children = categories.filter((item) => item.parent_id === root.id);
@@ -177,20 +224,14 @@ export function isOwnTransfer(
   return at >= 0 && mentionsOwnAccount(note.slice(at));
 }
 
-export function incomeReceived(state: AppState, month = state.month): number {
-  return Math.round(
-    state.transactions
-      .filter(
-        (row) =>
-          row.direction === "in" &&
-          !row.duplicate_of &&
-          (row.currency || "CZK").toUpperCase() === "CZK" &&
-          monthKeyOf(row.booked_at) === month &&
-          !isOwnTransfer(row, state.settings.categories) &&
-          !isRefund(row, state.settings.categories),
-      )
-      .reduce((sum, row) => sum + row.amount, 0),
-  );
+export function incomeReceived(state: AppState, month = state.month, fx: FxBook | null = null): number {
+  const slot = { total: 0, approx: false, pending: false };
+  for (const row of state.transactions) {
+    if (row.direction !== "in" || row.duplicate_of || monthKeyOf(row.booked_at) !== month) continue;
+    if (isOwnTransfer(row, state.settings.categories) || isRefund(row, state.settings.categories)) continue;
+    addCrown(slot, row, fx, false);
+  }
+  return Math.round(slot.total);
 }
 
 export function monthActivity(state: AppState): Transaction[] {

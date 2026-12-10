@@ -6,7 +6,10 @@ import { IconPicker } from "./icon-picker";
 import { NewCategorySheet } from "./new-category-sheet";
 import { Button } from "./ui/button";
 import { childCategories, CATEGORY_COLORS, offeredCategories, asksForSubcategory } from "@/lib/categories";
-import { formatKc, formatListDate, formatMoney, monthKeyOf, shortPlace } from "@/lib/format";
+import { formatCrown, formatListDate, monthKeyOf, shortPlace } from "@/lib/format";
+import { crownQuote } from "@/lib/fx";
+import { MoneyAmount } from "./money-amount";
+import { useFx } from "./fx-provider";
 import { categoryReport, isRefund } from "@/lib/select";
 import type { AppState, Category, CategoryIcon } from "@/lib/types";
 
@@ -36,7 +39,8 @@ export function CategoryDetail({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [movingIds, setMovingIds] = useState<string[] | null>(null);
-  const report = categoryReport(state, category.id, state.month);
+  const fx = useFx();
+  const report = categoryReport(state, category.id, state.month, fx);
   const children = state.settings.categories.filter((item) => item.parent_id === category.id);
   const [confirmHide, setConfirmHide] = useState(false);
   const target = focus ? state.settings.categories.find((item) => item.id === focus) ?? category : category;
@@ -46,11 +50,18 @@ export function CategoryDetail({
     { id: category.id, label: "Bez podkategorie" },
     ...children.map((item) => ({ id: item.id, label: item.hidden ? `${item.label} (skrytá)` : item.label })),
   ].map((line) => {
-    const amount = monthPayments
-      .filter((payment) => payment.category === line.id && (payment.currency || "CZK").toUpperCase() === "CZK")
-      .reduce((sum, payment) => sum + (payment.direction === "in" ? -payment.amount : payment.amount), 0);
-    return { ...line, amount: Math.round(amount) };
-  }).filter((line) => line.amount !== 0 || line.id !== category.id);
+    const slot = monthPayments.filter((payment) => payment.category === line.id).reduce(
+      (sum, payment) => {
+        const quote = crownQuote(payment.amount, payment.currency, payment.booked_at, fx);
+        if (quote.status === "loading") return { ...sum, pending: true };
+        if (quote.status === "unknown") return sum;
+        const sign = payment.direction === "in" ? -1 : 1;
+        return { amount: sum.amount + sign * quote.czk, approx: sum.approx || quote.status === "converted", pending: sum.pending };
+      },
+      { amount: 0, approx: false, pending: false },
+    );
+    return { ...line, amount: Math.round(slot.amount), approx: slot.approx, pending: slot.pending };
+  }).filter((line) => line.amount !== 0 || line.pending || line.id !== category.id);
 
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-[#f2f2f7] px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
@@ -64,9 +75,10 @@ export function CategoryDetail({
       {category.hidden && <p className="mt-2 text-[13px] text-[#8e8e93]">Skrytá. Staré platby ji pořád mají.</p>}
       <div className="surface mt-4 px-4 py-4">
         <p className="text-[13px] text-[#8e8e93]">Tento měsíc</p>
-        <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{formatKc(report.monthCzk)}</p>
+        <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{formatCrown(report.monthCzk, report.monthApprox)}</p>
+        {report.monthPending && <p className="mt-1 text-[12px] text-[#8e8e93]">kurz se načítá</p>}
         <p className="mt-3 text-[13px] text-[#8e8e93]">Letos</p>
-        <p className="mt-1 text-[22px] font-bold tabular-nums">{formatKc(report.yearCzk)}</p>
+        <p className="mt-1 text-[22px] font-bold tabular-nums">{formatCrown(report.yearCzk, report.yearApprox)}</p>
       </div>
       {children.length > 0 && (
         <div className="mt-3 space-y-1">
@@ -74,7 +86,7 @@ export function CategoryDetail({
             <button key={line.id} type="button" onClick={() => setFocus(focus === line.id ? null : line.id)} className={`flex min-h-11 w-full items-center justify-between rounded-2xl px-3 text-left ${focus === line.id ? "bg-[#e8f1ff]" : "bg-white"}`}>
               <span className="text-[15px] font-semibold">{line.label}</span>
               <span className="text-[15px] font-semibold tabular-nums">
-                {formatKc(line.amount)} · {report.monthCzk ? `${Math.round((line.amount / report.monthCzk) * 100)} %` : "0 %"}
+                {formatCrown(line.amount, line.approx)} · {report.monthCzk ? `${Math.round((line.amount / report.monthCzk) * 100)} %` : "0 %"}
               </span>
             </button>
           ))}
@@ -128,8 +140,8 @@ export function CategoryDetail({
                     {refund ? " · vráceno" : ""}
                   </span>
                 </span>
-                <span className={`shrink-0 font-semibold tabular-nums ${refund ? "text-[#34C759]" : ""}`}>
-                  {refund ? `−${formatMoney(payment.amount, payment.currency)}` : formatMoney(payment.amount, payment.currency)}
+                <span className="shrink-0">
+                  <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={refund} />
                 </span>
               </button>
             );

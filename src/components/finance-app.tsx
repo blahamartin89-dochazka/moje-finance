@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, House, LayoutGrid, LineChart, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
+import { FxProvider } from "./fx-provider";
 import { NewCategorySheet } from "./new-category-sheet";
 import { CategoriesScreen } from "./categories-screen";
 import { CategoryDetail } from "./category-detail";
@@ -324,6 +325,7 @@ export function FinanceApp() {
   }
 
   return (
+    <FxProvider transactions={state.transactions}>
     <div className="min-h-dvh bg-[#e4e4e9] text-[#1c1c1e]" data-hide-amounts={hideAmounts ? "1" : "0"}>
       <div className="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col bg-[#f2f2f7]">
         {banner && (
@@ -656,6 +658,7 @@ export function FinanceApp() {
         />
       </div>
     </div>
+    </FxProvider>
   );
 }
 

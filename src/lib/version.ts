@@ -1,6 +1,8 @@
-export const APP_VERSION = "muj-zivot-v19";
+export const APP_VERSION = "muj-zivot-v20";
 
 export const CHANGELOG = [
+  "Platby v cizí měně se přepočítají na koruny kurzem ČNB.",
+  "Velká částka je v Kč, původní měna je pod ní.",
   "Novou kategorii můžeš rovnou rozdělit a platbu dát do podkategorie.",
   "Po přiřazení se na pět vteřin nabídne podkategorie.",
   "V detailu kategorie se platba přesune do podkategorie jedním klepnutím.",

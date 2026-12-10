@@ -7,7 +7,8 @@ import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { NewCategorySheet } from "./new-category-sheet";
 import { asksForSubcategory, childCategories, offeredCategories, subcategoryStepFor } from "@/lib/categories";
-import { formatMoney, parseMoney, shortPlace } from "@/lib/format";
+import { parseMoney, shortPlace } from "@/lib/format";
+import { MoneyAmount } from "./money-amount";
 import type { Category, Transaction } from "@/lib/types";
 
 export function PaymentSheet({
@@ -74,7 +75,7 @@ export function PaymentSheet({
       >
         {payment && (
           <div className="space-y-3">
-            <p className="text-[28px] font-bold tracking-tight tabular-nums">{formatMoney(amount ?? payment.amount, payment.currency)}</p>
+            <MoneyAmount amount={amount ?? payment.amount} currency={payment.currency} bookedAt={payment.booked_at} large />
             <Input aria-label="Částka" inputMode="decimal" value={amountText} onChange={(event) => setAmountText(event.target.value)} />
             <Input aria-label="Obchod" value={merchant} onChange={(event) => setMerchant(event.target.value)} placeholder="Obchod" />
             <Input aria-label="Účet" value={account} onChange={(event) => setAccount(event.target.value)} placeholder="Účet" />

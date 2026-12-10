@@ -10,10 +10,12 @@ import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
 import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
 import { ICON_GROUPS, asksForSubcategory, newCategoryWithOptionalChild, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
+import { bookFromTexts } from "./fx-load";
 import { mergeCategoryLists, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
 const NOW = new Date("2026-11-28T18:00:00+01:00");
+const CNB_YEAR = "Datum|1 PLN|100 HUF\n26.11.2026|5,000|6,200\n27.11.2026|5,000|6,200\n";
 
 const settings: Settings = {
   living_budget: 20000,
@@ -93,13 +95,19 @@ describe("sample month", () => {
     });
   });
 
-  it("leaves a zloty payment out of the crown total", () => {
+  it("keeps a zloty payment out until the ČNB rate is known", () => {
     const state = createDemoState(NOW);
     const sample = state.transactions.find((row) => row.category === "nakupy");
     if (!sample) throw new Error("missing sample");
-    state.transactions.push({ ...sample, id: "pln", amount: 45, currency: "PLN", merchant: "Sklep" });
+    state.transactions.push({ ...sample, id: "pln", amount: 45, currency: "PLN", merchant: "Sklep", booked_at: "2026-11-27T10:00:00+01:00" });
     expect(categoryTotals(state).find((item) => item.category.id === "nakupy")?.total).toBe(4280);
-    expect(foreignSpending(state)).toEqual([{ currency: "PLN", amount: 45 }]);
+    expect(categoryTotals(state).find((item) => item.category.id === "nakupy")?.pending).toBe(true);
+    const book = bookFromTexts([{ year: "2026", text: CNB_YEAR }]);
+    const converted = categoryTotals(state, state.month, book).find((item) => item.category.id === "nakupy");
+    expect(converted?.total).toBe(4280 + 225);
+    expect(converted?.approx).toBe(true);
+    state.transactions.push({ ...sample, id: "xxx", amount: 10, currency: "XXX", merchant: "Neznámé" });
+    expect(foreignSpending(state, state.month, book)).toEqual([{ currency: "XXX", amount: 10 }]);
   });
 });
 

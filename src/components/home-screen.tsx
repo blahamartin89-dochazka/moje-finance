@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { formatKc, monthHeading, pragueMonthKey } from "@/lib/format";
+import { formatCrown, formatKc, monthHeading, pragueMonthKey } from "@/lib/format";
 import { reserveBreakdown } from "@/lib/reserve";
 import { formatPragueStamp } from "@/lib/cz-money";
 import { latestHolding, type HoldingSnapshot } from "@/lib/investments";
 import { newestSnapshot } from "@/lib/t212-tax";
-import { categoryTotals, incomeReceived, spentInMonth } from "@/lib/select";
+import { categoryTotals, incomeReceived, spentInMonth, spentMeta } from "@/lib/select";
+import { useFx } from "./fx-provider";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -63,9 +64,11 @@ export function HomeScreen({
     };
   }, [active, signedIn]);
 
+  const fx = useFx();
   const month = pragueMonthKey(now);
-  const income = incomeReceived(state, month);
-  const spent = spentInMonth(state, month);
+  const income = incomeReceived(state, month, fx);
+  const spent = spentInMonth(state, month, fx);
+  const spentInfo = spentMeta(state, month, fx);
   const left = Math.round(state.settings.living_budget - spent);
   const tradingCash = latestHolding(holdings, "hotovost_t212");
   const akcie = newestSnapshot(holdings, "akcie");
@@ -79,7 +82,7 @@ export function HomeScreen({
     .at(-1);
   const reserve = reserveBreakdown(state.settings.reserve_current, tradingCash ? tradingCash.value_czk : null, state.settings.reserve_target);
   const reserveRatio = reserve.target > 0 ? Math.max(0, Math.min(1, reserve.total / reserve.target)) : 0;
-  const top = categoryTotals(state, month).slice(0, 3);
+  const top = categoryTotals(state, month, fx).filter((item) => item.total !== 0).slice(0, 3);
 
   return (
     <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
@@ -99,11 +102,11 @@ export function HomeScreen({
       </header>
 
       <div className="surface overflow-hidden">
-        <StatButton label="Kolik přišlo" value={formatKc(income)} onClick={onOpenVyplata} />
-        <StatButton label="Kolik utraceno" value={formatKc(spent)} onClick={onOpenPlatby} />
+        <StatButton label="Kolik přišlo" value={formatCrown(income, spentInfo.approx)} onClick={onOpenVyplata} />
+        <StatButton label="Kolik utraceno" value={formatCrown(spent, spentInfo.approx)} detail={spentInfo.pending ? "kurz se načítá" : undefined} onClick={onOpenPlatby} />
         <StatButton
           label="Kolik zbývá"
-          value={formatKc(left)}
+          value={formatCrown(left, spentInfo.approx)}
           detail={left < 0 ? `přes plán o ${formatKc(-left)}` : `z plánu ${formatKc(state.settings.living_budget)}`}
           tone={left < 0 ? "bad" : "ok"}
           onClick={onOpenPlatby}
@@ -134,7 +137,7 @@ export function HomeScreen({
       {top.length > 0 && (
         <div className="surface mt-3 overflow-hidden">
           <p className="px-4 pt-3 text-[13px] font-medium text-[#8e8e93]">Nejvíc tenhle měsíc</p>
-          {top.map(({ category, total }) => (
+          {top.map(({ category, total, approx, pending }) => (
             <button
               key={category.id}
               type="button"
@@ -142,7 +145,7 @@ export function HomeScreen({
               className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left"
             >
               <span className="text-[16px] font-semibold">{category.label}</span>
-              <span className="font-semibold tabular-nums">{formatKc(total)}</span>
+              <span className="font-semibold tabular-nums">{formatCrown(total, approx)}{pending ? " · kurz se načítá" : ""}</span>
             </button>
           ))}
         </div>

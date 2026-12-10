@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CategoryMark } from "./category-mark";
-import { formatListDate, formatMoney, monthHeading, queueLabel, shortPlace } from "@/lib/format";
-import { foreignSpending, isRefund, monthActivity, unassignedPayments } from "@/lib/select";
+import { formatListDate, formatOriginal, monthHeading, queueLabel, shortPlace } from "@/lib/format";
+import { foreignSpending, fxPending, isRefund, monthActivity, unassignedPayments } from "@/lib/select";
+import { MoneyAmount } from "./money-amount";
+import { useFx } from "./fx-provider";
 import type { AppState, Transaction } from "@/lib/types";
 
 export function OverviewScreen({
@@ -27,7 +29,9 @@ export function OverviewScreen({
   const merged = state.transactions.filter((row) => row.duplicate_of);
   const [splitId, setSplitId] = useState<string | null>(null);
   const [mergedOpen, setMergedOpen] = useState(false);
-  const foreign = foreignSpending(state);
+  const fx = useFx();
+  const foreign = foreignSpending(state, state.month, fx);
+  const pending = fxPending(state, state.month, fx);
 
   return (
     <div className="px-5 pt-[max(12px,env(safe-area-inset-top))] pb-6">
@@ -64,9 +68,10 @@ export function OverviewScreen({
 
       {foreign.length > 0 && (
         <p className="mb-3 px-1 text-[13px] leading-5 text-[#8e8e93]">
-          Mimo součet v Kč: {foreign.map((item) => formatMoney(item.amount, item.currency)).join(", ")}
+          Mimo součet, neznámá měna: {foreign.map((item) => formatOriginal(item.amount, item.currency)).join(", ")}
         </p>
       )}
+      {pending && <p className="mb-3 px-1 text-[13px] text-[#8e8e93]">kurz se načítá</p>}
 
       <h2 className="mb-1.5 px-1 text-[15px] text-[#8e8e93]">Platby</h2>
       <section className="surface overflow-hidden">
@@ -90,7 +95,10 @@ export function OverviewScreen({
               const other = state.transactions.find((row) => row.id === payment.duplicate_of);
               return (
                 <div key={payment.id} className="border-b border-black/[0.04] px-4 py-3 last:border-b-0">
-                  <p className="text-[15px] font-semibold">{shortPlace(payment.merchant) || "Platba"} · {formatMoney(payment.amount, payment.currency)}</p>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-[15px] font-semibold">{shortPlace(payment.merchant) || "Platba"}</p>
+                    <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} />
+                  </div>
                   <p className="text-[13px] text-[#8e8e93]">spolu s {shortPlace(other?.merchant) || "druhou platbou"}</p>
                   {splitId === payment.id ? (
                     <div className="mt-2 flex gap-2">
@@ -148,8 +156,8 @@ function PaymentRow({
         </span>
         <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">{meta}</span>
       </span>
-      <span className={`text-[16px] font-semibold tabular-nums ${refund ? "text-[#34C759]" : "text-[#1c1c1e]"}`}>
-        {refund ? `−${formatMoney(payment.amount, payment.currency)}` : formatMoney(payment.amount, payment.currency)}
+      <span className="shrink-0">
+        <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={refund} />
       </span>
     </button>
   );

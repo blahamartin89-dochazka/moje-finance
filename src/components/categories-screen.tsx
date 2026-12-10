@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { CategoryMark } from "./category-mark";
 import { NewCategorySheet } from "./new-category-sheet";
-import { formatKc, monthHeading } from "@/lib/format";
+import { formatCrown, monthHeading } from "@/lib/format";
+import { CrownTotal } from "./money-amount";
+import { useFx } from "./fx-provider";
 import { categoryBrowse, type CategoryBrowseRow } from "@/lib/select";
 import type { AppState, Category } from "@/lib/types";
 
@@ -18,7 +20,7 @@ export function CategoriesScreen({
   onOpen: (id: string) => void;
   onCreate: (categories: Category[]) => void;
 }) {
-  const browse = categoryBrowse(state);
+  const browse = categoryBrowse(state, state.month, useFx());
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -86,8 +88,8 @@ function CategoryBrowseButton({ row, onOpen }: { row: CategoryBrowseRow; onOpen:
         {child && row.parentLabel && <span className="block truncate text-[12px] text-[#8e8e93]">{row.parentLabel}</span>}
       </span>
       <span className="shrink-0 text-right">
-        <span className="block text-[16px] font-semibold tabular-nums">{formatKc(row.monthCzk)}</span>
-        <span className="block text-[12px] text-[#8e8e93] tabular-nums">letos {formatKc(row.yearCzk)}</span>
+        <span className="block text-[16px] font-semibold"><CrownTotal value={row.monthCzk} approx={row.monthApprox} pending={row.pending} /></span>
+        <span className="block text-[12px] text-[#8e8e93] tabular-nums">letos {formatCrown(row.yearCzk, row.yearApprox)}</span>
       </span>
     </button>
   );

@@ -12,6 +12,7 @@ import { Button } from "./ui/button";
 import { allocatePaycheck, allocationNote } from "@/lib/allocate";
 import { formatKc, monthTitle, parseMoney } from "@/lib/format";
 import { incomeFor, incomeReceived } from "@/lib/select";
+import { useFx } from "./fx-provider";
 import type { AppState, Category, Settings } from "@/lib/types";
 
 const ROWS = [
@@ -51,7 +52,7 @@ export function PaycheckScreen({
       });
   }, [state.month]);
   const typed = incomeFor(state);
-  const received = incomeReceived(state);
+  const received = incomeReceived(state, state.month, useFx());
   const income = typed > 0 ? typed : received;
   const reserve = reserveBreakdown(state.settings.reserve_current, tradingCash, state.settings.reserve_target);
   const allocation = allocatePaycheck(income, { ...state.settings, reserve_current: reserve.total });

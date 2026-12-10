@@ -7,6 +7,7 @@ import { NewCategorySheet } from "./new-category-sheet";
 import { asksForSubcategory, childCategories, offeredCategories } from "@/lib/categories";
 import { SampleBadge } from "./overview-screen";
 import { formatAssignWhen, formatMoney, parseMoney, shortPlace } from "@/lib/format";
+import { MoneyAmount } from "./money-amount";
 import { unassignedPayments } from "@/lib/select";
 import type { AppState, Category, Transaction } from "@/lib/types";
 
@@ -227,9 +228,9 @@ function PaymentHero({ payment, now }: { payment: Transaction; now: Date }) {
   return (
     <section className="surface px-5 py-6 text-center">
       <p className="text-[15px] font-semibold text-[#007AFF]">Nová platba</p>
-      <p data-testid="assign-amount" className="mt-2 text-[44px] leading-none font-bold tracking-[-0.035em] text-[#1c1c1e]">
-        {formatMoney(payment.amount, payment.currency)}
-      </p>
+      <div data-testid="assign-amount" className="mt-2 text-[#1c1c1e]">
+        <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} large />
+      </div>
       <p className="mt-3 text-[15px] text-[#8e8e93]">
         {who} · {via} · {formatAssignWhen(payment.booked_at, now)}
       </p>
