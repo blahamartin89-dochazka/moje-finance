@@ -185,8 +185,7 @@ export function FinanceApp() {
   useEffect(() => {
     setHideAmounts(window.localStorage.getItem("mojeFinance.hideAmounts") === "1");
     const seen = window.localStorage.getItem("mz-seen-changelog");
-    if (!seen) window.localStorage.setItem("mz-seen-changelog", APP_VERSION);
-    else if (seen !== APP_VERSION) setShowNews(true);
+    if (seen !== APP_VERSION) setShowNews(true);
   }, []);
 
   useEffect(() => {
