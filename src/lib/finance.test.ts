@@ -9,7 +9,7 @@ import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
 import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, isRefund, paymentRole, paymentRoleLabel, recentPayments, spentInMonth, unassignedPayments } from "./select";
-import { ICON_GROUPS, asksForSubcategory, assignChoices, ensureIncomeCategories, newCategoryWithOptionalChild, offeredCategories, paymentSheetMark, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
+import { ICON_GROUPS, asksForSubcategory, assignChoices, ensureIncomeCategories, mainCategoryClosesSheet, newCategoryWithOptionalChild, offeredCategories, paymentSheetMark, sheetCategoryToSave, shouldOfferSubcategory, subcategoryStepFor } from "./categories";
 import { bookFromTexts } from "./fx-load";
 import { mergeCategoryLists, mergeSettings, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
@@ -376,6 +376,11 @@ describe("subcategories", () => {
       { id: "prijmy-vyplata", label: "Výplata", ...base, parent_id: "prijmy" },
     ];
     expect(paymentSheetMark(withIncome, "prijmy-vyplata")).toEqual({ parentId: "prijmy", caption: "Výplata" });
+    expect(sheetCategoryToSave("restaurace", null, null)).toBe("restaurace");
+    expect(sheetCategoryToSave(undefined, "restaurace", null)).toBe("restaurace");
+    expect(sheetCategoryToSave("obedy-v-praci", "restaurace", "restaurace")).toBe("obedy-v-praci");
+    expect(mainCategoryClosesSheet(true)).toBe(false);
+    expect(mainCategoryClosesSheet(false)).toBe(true);
     expect(shouldOfferSubcategory(categories, "auto")).toBe(true);
     expect(shouldOfferSubcategory(categories, "nafta")).toBe(false);
     expect(shouldOfferSubcategory(categories, "prevod")).toBe(false);

@@ -5,7 +5,7 @@ import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
 import { NewCategorySheet } from "./new-category-sheet";
 import { Button } from "./ui/button";
-import { asksForSubcategory, assignChoices, childCategories, CATEGORY_COLORS } from "@/lib/categories";
+import { assignChoices, childCategories, CATEGORY_COLORS } from "@/lib/categories";
 import { formatCrown, formatListDate, monthKeyOf, shortPlace } from "@/lib/format";
 import { crownQuote } from "@/lib/fx";
 import { MoneyAmount } from "./money-amount";
@@ -263,13 +263,7 @@ function MoveSheet({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => {
-                    if (asksForSubcategory(state.settings.categories, item.id)) {
-                      setOtherParent(item.id);
-                      return;
-                    }
-                    onMove(item.id);
-                  }}
+                  onClick={() => onMove(item.id)}
                   className="press flex min-h-11 w-full items-center gap-3 rounded-2xl bg-[#f6f6f8] px-3 text-left text-[16px] font-semibold"
                 >
                   <CategoryMark category={item} size={32} />

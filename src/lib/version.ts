@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v29";
+export const APP_VERSION = "muj-zivot-v30";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 30, text: "Klepnutí na kategorii platbu hned přiřadí, i když má podkategorii." },
   { version: 29, text: "Přehled ukáže, kolik je na účtech, v investicích a v rezervě." },
   { version: 28, text: "Bitcoin na Investicích je krátký. Obchody jsou v historii podle roku." },
   { version: 27, text: "Nová podkategorie rovnou vezme platbu, kterou zrovna přiřazuješ." },

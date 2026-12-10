@@ -161,12 +161,9 @@ export function AssignScreen({
           <CategoryGrid
             categories={assignChoices(state.settings.categories, current.direction)}
             onPick={(categoryId) => {
-              if (asksForSubcategory(state.settings.categories, categoryId)) {
-                setParentPick(categoryId);
-                return;
-              }
               setUndos((items) => [...items, current.id]);
               onAssign(current.id, categoryId);
+              if (asksForSubcategory(state.settings.categories, categoryId)) setParentPick(categoryId);
             }}
             onNew={() => {
               setCreatingFor(current.id);

@@ -193,6 +193,25 @@ export function subcategoryStepFor(categories: Category[], categoryId: string | 
   return root;
 }
 
+/**
+ * Category written when the sheet saves.
+ * An explicit tap wins. Otherwise keep the parent the user just opened, then the category already stored.
+ * Uložit must not send null after that tap.
+ */
+export function sheetCategoryToSave(
+  explicit: string | null | undefined,
+  pendingParent: string | null,
+  saved: string | null,
+): string | null {
+  if (explicit !== undefined) return explicit;
+  return pendingParent ?? saved;
+}
+
+/** A main category with children is saved immediately and the sheet stays open to pick a subcategory. */
+export function mainCategoryClosesSheet(hasChildren: boolean): boolean {
+  return !hasChildren;
+}
+
 /** A payment opens on the main grid. Highlight the category, or its parent, and name the subcategory under that tile. */
 export function paymentSheetMark(
   categories: Category[],
