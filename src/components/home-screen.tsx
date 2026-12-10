@@ -9,6 +9,8 @@ import { latestHolding, type HoldingSnapshot } from "@/lib/investments";
 import { newestSnapshot } from "@/lib/t212-tax";
 import { categoryTotals, incomeReceived, spentInMonth, spentMeta } from "@/lib/select";
 import { useFx } from "./fx-provider";
+import { useBitcoinBook } from "./use-bitcoin";
+import { bitcoinReport } from "@/lib/crypto-trades";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -82,6 +84,8 @@ export function HomeScreen({
     .at(-1);
   const reserve = reserveBreakdown(state.settings.reserve_current, tradingCash ? tradingCash.value_czk : null, state.settings.reserve_target);
   const reserveRatio = reserve.target > 0 ? Math.max(0, Math.min(1, reserve.total / reserve.target)) : 0;
+  const bitcoin = useBitcoinBook(active && signedIn);
+  const bitcoinMonth = bitcoinReport(bitcoin.trades, bitcoin.holdings, month).monthBuyCzk;
   const top = categoryTotals(state, month, fx).filter((item) => item.total !== 0).slice(0, 3);
 
   return (
@@ -132,6 +136,7 @@ export function HomeScreen({
           <BalanceLine label="Krypto" value={krypto?.value_czk} />
         </ul>
         <p className="mt-2 text-[13px] text-[#8e8e93]">{updatedAt ? `aktualizováno ${formatPragueStamp(updatedAt)}` : "zatím nezapsáno"}</p>
+        {bitcoinMonth > 0 && <p className="mt-1 text-[13px] text-[#3a3a3c]">Bitcoin tento měsíc: {formatKc(bitcoinMonth)}</p>}
       </button>
 
       {top.length > 0 && (

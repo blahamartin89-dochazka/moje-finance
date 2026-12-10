@@ -1,8 +1,10 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v24";
+export const APP_VERSION = "muj-zivot-v25";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 25, text: "Na Investicích je Bitcoin: nákupy, prodeje a hodnota teď." },
+  { version: 25, text: "Prodeje bitcoinu se hlídají proti limitu 100 000 Kč." },
   { version: 24, text: "Příjmy je kategorie pro výplatu a další příjem, ne pro útratu." },
   { version: 23, text: "Příchozí převod se ukáže jako Převod, ne jako příjem." },
   { version: 22, text: "Nová verze se načte sama, když zrovna nic nevyplňuješ." },

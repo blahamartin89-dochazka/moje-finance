@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "./ui/button";
 import { T212TaxSection } from "./t212-tax-section";
 import { formatAmountKc, formatPragueStamp } from "@/lib/cz-money";
-import { formatKc, monthTitle, pad2, pragueParts } from "@/lib/format";
+import { formatKc, monthTitle, pad2, pragueMonthKey, pragueParts } from "@/lib/format";
+import { BitcoinSection } from "./bitcoin-section";
+import { useBitcoinBook } from "./use-bitcoin";
 import { buildInvestments, HOLDING_KINDS, latestHolding, type HoldingKind } from "@/lib/investments";
 import { getSupabase } from "@/lib/supabase";
 import { AUTO_SNAPSHOT_NOTE, isSnapshotStale, newestSnapshot } from "@/lib/t212-tax";
@@ -120,6 +122,7 @@ export function InvestmentsScreen({
     await refresh();
   }
 
+  const bitcoin = useBitcoinBook(active, reloadKey);
   const report = buildInvestments(rows, now);
   const akcie = newestSnapshot(snapshots, "akcie");
   const hotovost = newestSnapshot(snapshots, "hotovost_t212");
@@ -142,6 +145,14 @@ export function InvestmentsScreen({
       {offline && (
         <p className="mb-3 text-[13px] text-[#8e8e93]">Offline. Ukazuju, co je uložené v telefonu.</p>
       )}
+
+      <BitcoinSection
+        trades={bitcoin.trades}
+        holdings={bitcoin.holdings}
+        month={pragueMonthKey(now)}
+        signedIn={signedIn}
+        onSaved={() => void bitcoin.refresh()}
+      />
 
       <BalanceCard title="Akcie (Trading 212)" row={akcie} now={now} />
       <BalanceCard title="Hotovost (Trading 212)" row={hotovost} now={now} />
