@@ -40,6 +40,7 @@ export function BitcoinSection({
         Máš {formatBtc(report.computedBtc)}
         {report.corrected ? ` · opraveno na ${formatBtc(report.holdingBtc)}` : ""}
       </p>
+      {report.referenceLine && <p className="mt-1 text-[13px] text-[#8e8e93]">{report.referenceLine}</p>}
       {value != null && (
         <p className="mt-1 text-[22px] leading-none font-bold tabular-nums">Hodnota teď ≈ {formatKc(value)}</p>
       )}

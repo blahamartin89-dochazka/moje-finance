@@ -17,6 +17,7 @@ export type CryptoHolding = {
   quantity: number;
   as_of: string;
   created_at: string;
+  note?: string | null;
 };
 
 export type BitcoinTradeRow = CryptoTrade & {
@@ -36,8 +37,13 @@ export type BitcoinReport = {
   computedBtc: number;
   holdingBtc: number;
   corrected: boolean;
+  referenceTotal: number | null;
+  referenceDiffers: boolean;
+  referenceLine: string | null;
   trades: BitcoinTradeRow[];
 };
+
+const REFERENCE_TOLERANCE_UNITS = 1000;
 
 export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], month: string): BitcoinReport {
   const btc = trades.filter((row) => row.asset.toUpperCase() === "BTC" && (row.side === "buy" || row.side === "sell"));
@@ -50,7 +56,14 @@ export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], 
   const totalBuyBtc = sum(buys, (row) => row.quantity);
   const totalBuyCzk = sum(buys, (row) => row.price_czk);
   const computedBtc = roundBtc(totalBuyBtc - sum(sells, (row) => row.quantity));
-  const correction = latestHolding(holdings, "BTC");
+  const correction = latestHolding(
+    holdings.filter((row) => placeOf(row) == null),
+    "BTC",
+  );
+  const trezor = latestHolding(holdings.filter((row) => placeOf(row) === "trezor"), "BTC");
+  const anycoin = latestHolding(holdings.filter((row) => placeOf(row) === "anycoin"), "BTC");
+  const referenceTotal = trezor && anycoin ? roundBtc(trezor.quantity + anycoin.quantity) : null;
+  const referenceDiffers = referenceTotal != null && Math.abs(units(computedBtc) - units(referenceTotal)) > REFERENCE_TOLERANCE_UNITS;
   return {
     monthBuyBtc: roundBtc(sum(monthBuys, (row) => row.quantity)),
     monthBuyCzk: roundCzk(sum(monthBuys, (row) => row.price_czk)),
@@ -64,6 +77,9 @@ export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], 
     computedBtc,
     holdingBtc: correction ? roundBtc(correction.quantity) : computedBtc,
     corrected: Boolean(correction),
+    referenceTotal,
+    referenceDiffers,
+    referenceLine: referenceDiffers && trezor && anycoin ? formatReferenceLine(trezor.quantity, anycoin.quantity) : null,
     trades: [...btc]
       .sort((a, b) => b.traded_at.localeCompare(a.traded_at))
       .map((row) => ({ ...row, freeAt: row.side === "buy" ? addYears(row.traded_at, TAX_FREE_YEARS) : null })),
@@ -80,16 +96,31 @@ export function latestHolding(rows: CryptoHolding[], asset: string): CryptoHoldi
 }
 
 export function formatBtc(quantity: number): string {
-  const text = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 8 }).format(quantity);
-  return `${text} BTC`;
+  const negative = quantity < 0;
+  const [whole, frac = ""] = roundBtc(Math.abs(quantity)).toFixed(8).split(".");
+  const trimmed = frac.replace(/0+$/, "");
+  return `${negative ? "-" : ""}${whole}${trimmed ? `,${trimmed}` : ""} BTC`;
+}
+
+export function formatReferenceLine(trezor: number, anycoin: number): string {
+  return `Trezor ${formatBtc(trezor)} · Anycoin ${formatBtc(anycoin)} · celkem ${formatBtc(roundBtc(trezor + anycoin))}`;
 }
 
 function sum<T>(rows: T[], pick: (row: T) => number): number {
   return rows.reduce((total, row) => total + pick(row), 0);
 }
 
+function placeOf(row: CryptoHolding): "trezor" | "anycoin" | null {
+  const note = row.note?.trim().toLowerCase();
+  return note === "trezor" || note === "anycoin" ? note : null;
+}
+
+function units(value: number): number {
+  return Math.round(value * 1e8);
+}
+
 function roundBtc(value: number): number {
-  return Math.round(value * 1e8) / 1e8;
+  return units(value) / 1e8;
 }
 
 function roundCzk(value: number): number {

@@ -5,7 +5,7 @@ import type { CryptoHolding, CryptoTrade } from "@/lib/crypto-trades";
 import { getSupabase } from "@/lib/supabase";
 
 const TRADE_COLUMNS = "id,traded_at,asset,side,quantity,price_czk";
-const HOLDING_COLUMNS = "asset,quantity,as_of,created_at";
+const HOLDING_COLUMNS = "asset,quantity,as_of,created_at,note";
 
 export function useBitcoinBook(enabled: boolean, reloadKey = 0) {
   const [trades, setTrades] = useState<CryptoTrade[]>([]);
@@ -55,6 +55,7 @@ function normalizeHolding(row: Record<string, unknown>): CryptoHolding {
     quantity: asNumber(row.quantity),
     as_of: String(row.as_of),
     created_at: String(row.created_at ?? row.as_of),
+    note: row.note == null ? null : String(row.note),
   };
 }
 

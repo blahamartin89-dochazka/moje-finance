@@ -21,6 +21,8 @@ describe("bitcoin trades", () => {
     expect(report.computedBtc).toBe(0.025);
     expect(report.holdingBtc).toBe(0.025);
     expect(report.corrected).toBe(false);
+    expect(report.referenceTotal).toBeNull();
+    expect(report.referenceLine).toBeNull();
     expect(report.salesYearCzk).toBe(12000);
     expect(report.salesLimitCzk).toBe(100000);
     expect(report.trades.find((row) => row.id === "b1")?.freeAt).toBe("2029-12-02");
@@ -36,6 +38,44 @@ describe("bitcoin trades", () => {
     expect(report.computedBtc).toBe(0.025);
     expect(report.holdingBtc).toBe(0.04);
     expect(report.corrected).toBe(true);
+    expect(report.referenceLine).toBeNull();
+  });
+
+  it("compares buys minus sells with Trezor plus Anycoin and leaves the value on the trades", () => {
+    const holdings: CryptoHolding[] = [
+      { asset: "BTC", quantity: 0.06118, as_of: "2026-12-10T00:00:00+01:00", created_at: "2026-12-10T00:00:00+01:00", note: "trezor" },
+      { asset: "BTC", quantity: 0.00712303, as_of: "2026-12-10T00:00:00+01:00", created_at: "2026-12-10T00:00:01+01:00", note: "anycoin" },
+    ];
+    const report = bitcoinReport(trades, holdings, "2026-12");
+    expect(report.computedBtc).toBe(0.025);
+    expect(report.holdingBtc).toBe(0.025);
+    expect(report.corrected).toBe(false);
+    expect(report.referenceTotal).toBe(0.06830303);
+    expect(report.referenceDiffers).toBe(true);
+    expect(report.referenceLine).toBe("Trezor 0,06118 BTC · Anycoin 0,00712303 BTC · celkem 0,06830303 BTC");
+  });
+
+  it("stays quiet when the trade total is within 0.00001 BTC of Trezor plus Anycoin", () => {
+    const matched: CryptoTrade[] = [
+      { id: "all", traded_at: "2026-12-01T10:00:00+01:00", asset: "BTC", side: "buy", quantity: 0.06830303, price_czk: 1000 },
+    ];
+    const holdings: CryptoHolding[] = [
+      { asset: "BTC", quantity: 0.06118, as_of: "2026-12-10T00:00:00+01:00", created_at: "2026-12-10T00:00:00+01:00", note: "trezor" },
+      { asset: "BTC", quantity: 0.00712303, as_of: "2026-12-10T00:00:00+01:00", created_at: "2026-12-10T00:00:00+01:00", note: "anycoin" },
+    ];
+    const same = bitcoinReport(matched, holdings, "2026-12");
+    expect(same.referenceTotal).toBe(0.06830303);
+    expect(same.referenceDiffers).toBe(false);
+    expect(same.referenceLine).toBeNull();
+
+    const edge: CryptoTrade[] = [
+      { id: "edge", traded_at: "2026-12-01T10:00:00+01:00", asset: "BTC", side: "buy", quantity: 0.06829303, price_czk: 1000 },
+    ];
+    expect(bitcoinReport(edge, holdings, "2026-12").referenceDiffers).toBe(false);
+    const over: CryptoTrade[] = [
+      { id: "over", traded_at: "2026-12-01T10:00:00+01:00", asset: "BTC", side: "buy", quantity: 0.06829202, price_czk: 1000 },
+    ];
+    expect(bitcoinReport(over, holdings, "2026-12").referenceDiffers).toBe(true);
   });
 
   it("reads a CoinGecko crown price", () => {
