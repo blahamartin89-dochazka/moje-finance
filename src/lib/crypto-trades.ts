@@ -1,4 +1,4 @@
-import { monthKeyOf, pragueParts } from "./format";
+import { formatKc, monthKeyOf, pragueParts } from "./format";
 import { SALE_EXEMPTION_CZK, TAX_FREE_YEARS } from "./investments";
 
 export type CryptoSide = "buy" | "sell";
@@ -36,7 +36,15 @@ export type BitcoinReport = {
   salesLimitCzk: number;
   holdingBtc: number;
   holdingLine: string | null;
+  history: HistoryYear[];
   trades: BitcoinTradeRow[];
+};
+
+export type HistoryYear = {
+  year: string;
+  buyCzk: number;
+  sellCzk: number;
+  trades: CryptoTrade[];
 };
 
 export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], month: string): BitcoinReport {
@@ -67,6 +75,7 @@ export function bitcoinReport(trades: CryptoTrade[], holdings: CryptoHolding[], 
     salesLimitCzk: SALE_EXEMPTION_CZK,
     holdingBtc: roundBtc(snapshot.quantity + laterDelta),
     holdingLine: snapshot.asOf ? holdingLine(snapshot.asOf, snapshot.places) : null,
+    history: historyYears(trades),
     trades: [...btc]
       .sort((a, b) => b.traded_at.localeCompare(a.traded_at))
       .map((row) => ({ ...row, freeAt: row.side === "buy" ? addYears(row.traded_at, TAX_FREE_YEARS) : null })),
@@ -99,9 +108,46 @@ function btcSnapshot(holdings: CryptoHolding[]): { quantity: number; asOf: strin
 }
 
 function holdingLine(asOf: string, places: { label: string; quantity: number }[]): string {
-  const date = `stav k ${formatCzechDate(asOf)}`;
-  if (places.length === 0) return date;
-  return `${date} · ${places.map((place) => `${place.label} ${formatBtc(place.quantity)}`).join(" · ")}`;
+  const parts = pragueParts(new Date(asOf));
+  const date = `stav k ${parts.day}. ${parts.month}.`;
+  const placesText = places.map((place) => `${place.label} ${formatQty(place.quantity, 5)}`);
+  return [...placesText, date].join(" · ");
+}
+
+export function historyYears(trades: CryptoTrade[]): HistoryYear[] {
+  const groups = new Map<string, CryptoTrade[]>();
+  for (const row of trades) {
+    if (row.side !== "buy" && row.side !== "sell") continue;
+    const year = monthKeyOf(row.traded_at).slice(0, 4);
+    const list = groups.get(year) ?? [];
+    list.push(row);
+    groups.set(year, list);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([year, rows]) => {
+      const sorted = [...rows].sort((a, b) => b.traded_at.localeCompare(a.traded_at));
+      return {
+        year,
+        buyCzk: roundCzk(sum(sorted.filter((row) => row.side === "buy"), (row) => row.price_czk)),
+        sellCzk: roundCzk(sum(sorted.filter((row) => row.side === "sell"), (row) => row.price_czk)),
+        trades: sorted,
+      };
+    });
+}
+
+export function formatHoldingAmount(quantity: number): string {
+  return `${formatQty(quantity, 4)} BTC`;
+}
+
+export function monthBuyLine(czk: number, btc: number): string {
+  if (!(czk > 0) && !(btc > 0)) return "Tento měsíc nic";
+  return `Tento měsíc dokoupeno: ${formatKc(czk)} (${formatQty(btc, 5)} BTC)`;
+}
+
+export function formatTradeAmount(row: Pick<CryptoTrade, "side" | "quantity" | "asset">): string {
+  const sign = row.side === "sell" ? "−" : "+";
+  return `${sign}${formatQty(row.quantity, 8)} ${row.asset.toUpperCase()}`;
 }
 
 function placeLabel(note: string): string {
@@ -121,16 +167,17 @@ function isBtc(asset: string): boolean {
   return asset.toUpperCase() === "BTC";
 }
 
-function formatCzechDate(iso: string): string {
-  const parts = pragueParts(new Date(iso));
-  return `${parts.day}. ${parts.month}. ${parts.year}`;
+export function formatBtc(quantity: number): string {
+  return `${formatQty(quantity, 8)} BTC`;
 }
 
-export function formatBtc(quantity: number): string {
+function formatQty(quantity: number, digits: number): string {
   const negative = quantity < 0;
-  const [whole, frac = ""] = roundBtc(Math.abs(quantity)).toFixed(8).split(".");
+  const scale = 10 ** digits;
+  const rounded = Math.round(Math.abs(quantity) * scale) / scale;
+  const [whole, frac = ""] = rounded.toFixed(digits).split(".");
   const trimmed = frac.replace(/0+$/, "");
-  return `${negative ? "-" : ""}${whole}${trimmed ? `,${trimmed}` : ""} BTC`;
+  return `${negative ? "-" : ""}${whole}${trimmed ? `,${trimmed}` : ""}`;
 }
 
 function sum<T>(rows: T[], pick: (row: T) => number): number {

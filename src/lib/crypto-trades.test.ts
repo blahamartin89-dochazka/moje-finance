@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bitcoinReport, type CryptoHolding, type CryptoTrade } from "./crypto-trades";
+import { bitcoinReport, formatHoldingAmount, formatTradeAmount, monthBuyLine, type CryptoHolding, type CryptoTrade } from "./crypto-trades";
 import { parseCoinGeckoBtcCzk } from "./btc-price";
 
 const trades: CryptoTrade[] = [
@@ -37,7 +37,7 @@ describe("bitcoin trades", () => {
   it("uses Trezor plus Anycoin, then only BTC trades after that date", () => {
     const before = bitcoinReport(trades, wallets, "2026-12");
     expect(before.holdingBtc).toBe(0.06830303);
-    expect(before.holdingLine).toBe("stav k 10. 12. 2026 · Trezor 0,06118 BTC · Anycoin 0,00712303 BTC");
+    expect(before.holdingLine).toBe("Trezor 0,06118 · Anycoin 0,00712 · stav k 10. 12.");
 
     const after: CryptoTrade[] = [
       ...trades,
@@ -64,7 +64,22 @@ describe("bitcoin trades", () => {
     ];
     const report = bitcoinReport([], newer, "2026-12");
     expect(report.holdingBtc).toBe(0.05);
-    expect(report.holdingLine).toBe("stav k 15. 12. 2026");
+    expect(report.holdingLine).toBe("stav k 15. 12.");
+  });
+
+  it("keeps the summary short and hides other coins until a year is opened", () => {
+    const older: CryptoTrade = { id: "old", traded_at: "2025-05-02T10:00:00+02:00", asset: "LTC", side: "buy", quantity: 1, price_czk: 3000 };
+    const report = bitcoinReport([...trades, older], wallets, "2026-12");
+    expect(formatHoldingAmount(report.holdingBtc)).toBe("0,0683 BTC");
+    expect(monthBuyLine(report.monthBuyCzk, report.monthBuyBtc)).toContain("Tento měsíc dokoupeno:");
+    expect(monthBuyLine(0, 0)).toBe("Tento měsíc nic");
+    expect(report.trades.map((row) => row.asset)).toEqual(["BTC", "BTC", "BTC"]);
+    expect(report.history.map((year) => year.year)).toEqual(["2026", "2025"]);
+    expect(report.history[0]).toMatchObject({ buyCzk: 50800, sellCzk: 16000 });
+    expect(report.history[0]?.trades.map((row) => row.id)).toEqual(["s1", "xdg", "b1", "b2", "kas"]);
+    expect(formatTradeAmount(report.history[0]!.trades[0]!)).toBe("−0,005 BTC");
+    expect(formatTradeAmount(report.history[0]!.trades[1]!)).toBe("+50 XDG");
+    expect(report.history[1]?.trades.map((row) => row.id)).toEqual(["old"]);
   });
 
   it("reads a CoinGecko crown price", () => {

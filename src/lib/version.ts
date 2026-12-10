@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v27";
+export const APP_VERSION = "muj-zivot-v28";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 28, text: "Bitcoin na Investicích je krátký. Obchody jsou v historii podle roku." },
   { version: 27, text: "Nová podkategorie rovnou vezme platbu, kterou zrovna přiřazuješ." },
   { version: 27, text: "Platba se otevře na všech kategoriích, ne rovnou v podkategorii." },
   { version: 27, text: "Bitcoin ukazuje stav v Trezoru a na Anycoinu, ne součet e-mailů." },

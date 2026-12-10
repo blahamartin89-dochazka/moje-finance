@@ -2,8 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
+import { Sheet, SheetContent } from "./ui/sheet";
 import { fetchBtcCzk, readCachedBtcPrice, writeCachedBtcPrice, type BtcPrice } from "@/lib/btc-price";
-import { bitcoinReport, formatBtc, type CryptoHolding, type CryptoTrade } from "@/lib/crypto-trades";
+import {
+  bitcoinReport,
+  formatHoldingAmount,
+  formatTradeAmount,
+  monthBuyLine,
+  type CryptoHolding,
+  type CryptoTrade,
+  type HistoryYear,
+} from "@/lib/crypto-trades";
 import { formatKc, pragueParts } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase";
 
@@ -22,54 +31,85 @@ export function BitcoinSection({
 }) {
   const report = bitcoinReport(trades, holdings, month);
   const price = useBtcPrice();
-  const holding = report.holdingBtc;
-  const value = price && holding > 0 ? Math.round(holding * price.czk) : null;
-  const gain = price && report.averageCzk != null && holding > 0 ? Math.round(holding * (price.czk - report.averageCzk)) : null;
+  const value = price && report.holdingBtc > 0 ? Math.round(report.holdingBtc * price.czk) : null;
+  const progress = report.salesLimitCzk > 0 ? Math.min(1, Math.max(0, report.salesYearCzk / report.salesLimitCzk)) : 0;
 
   return (
     <section className="surface mb-3 px-4 py-4">
-      <h2 className="text-[20px] font-bold">Bitcoin</h2>
-      <p className="mt-1 text-[13px] text-[#8e8e93]">Nákupy a prodeje z Anycoinu. Platba z banky zůstává v Převodu.</p>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <Figure label="Dokoupeno tento měsíc" primary={formatKc(report.monthBuyCzk)} secondary={formatBtc(report.monthBuyBtc)} />
-        <Figure label="Prodáno tento měsíc" primary={formatKc(report.monthSellCzk)} secondary={formatBtc(report.monthSellBtc)} />
-        <Figure label="Celkem nakoupeno" primary={formatBtc(report.totalBuyBtc)} secondary={formatKc(report.totalBuyCzk)} />
-        <Figure label="Průměrná nákupní cena (nákupy přes Anycoin)" primary={report.averageCzk == null ? "—" : formatKc(report.averageCzk)} secondary="za 1 BTC" />
-      </div>
-      <p className="mt-3 text-[15px] font-semibold">Máš {formatBtc(report.holdingBtc)}</p>
-      {report.holdingLine && <p className="mt-1 text-[13px] text-[#8e8e93]">{report.holdingLine}</p>}
-      {value != null && (
-        <p className="mt-1 text-[22px] leading-none font-bold tabular-nums">Hodnota teď ≈ {formatKc(value)}</p>
-      )}
-      {price && <p className="mt-1 text-[13px] text-[#8e8e93]">kurz z {formatClock(price.at)} · {formatKc(price.czk)} / BTC</p>}
-      {gain != null && (
-        <p className={`mt-1 text-[14px] font-semibold ${gain >= 0 ? "text-[#34C759]" : "text-[#ff3b30]"}`}>
-          {gain >= 0 ? "Zisk" : "Ztráta"} oproti průměru ≈ {formatKc(Math.abs(gain))}
+      <h2 className="text-[15px] font-semibold text-[#8e8e93]">Bitcoin</h2>
+      <p className="mt-1 text-[28px] leading-none font-bold tracking-[-0.03em] tabular-nums">Máš {formatHoldingAmount(report.holdingBtc)}</p>
+      {value != null && <p className="mt-2 text-[22px] leading-none font-semibold tabular-nums">≈ {formatKc(value)}</p>}
+      {report.holdingLine && <p className="mt-2 text-[13px] text-[#8e8e93]">{report.holdingLine}</p>}
+
+      <p className="mt-4 text-[15px]">{monthBuyLine(report.monthBuyCzk, report.monthBuyBtc)}</p>
+      <div className="mt-3">
+        <p className="text-[15px]">
+          Letos prodáno: {formatKc(report.salesYearCzk)} z limitu {formatKc(report.salesLimitCzk)}
         </p>
+        <div
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e5e5ea]"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={report.salesLimitCzk}
+          aria-valuenow={Math.round(report.salesYearCzk)}
+          aria-label="Prodeje letos z limitu"
+        >
+          <div className="h-full rounded-full bg-[#007AFF]" style={{ width: `${progress * 100}%` }} />
+        </div>
+      </div>
+      {report.averageCzk != null && (
+        <p className="mt-3 text-[13px] text-[#8e8e93]">Průměr nákupu přes Anycoin: {formatKc(report.averageCzk)}</p>
       )}
-      <p className="mt-3 text-[14px]">
-        Prodeje letos: {formatKc(report.salesYearCzk)} z limitu {formatKc(report.salesLimitCzk)}
-      </p>
-      <ul className="mt-3 divide-y divide-black/[0.04]">
-        {report.trades.length === 0 && <li className="py-2 text-[14px] text-[#8e8e93]">Zatím žádný obchod.</li>}
-        {report.trades.map((row) => (
-          <li key={row.id} className="flex items-baseline justify-between gap-3 py-2">
-            <span className="min-w-0 text-[15px]">
-              {row.side === "buy" ? "Nákup" : "Prodej"}
-              <span className="mt-0.5 block text-[13px] text-[#8e8e93]">
-                {formatDay(row.traded_at)}
-                {row.freeAt ? ` · bez daně od ${formatYmd(row.freeAt)}` : ""}
-              </span>
-            </span>
-            <span className="shrink-0 text-right text-[15px] font-semibold tabular-nums">
-              {formatBtc(row.quantity)}
-              <span className="block text-[13px] font-normal text-[#8e8e93]">{formatKc(row.price_czk)}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+
+      <TradeHistory years={report.history} />
       <CorrectionForm signedIn={signedIn} onSaved={onSaved} />
     </section>
+  );
+}
+
+function TradeHistory({ years }: { years: HistoryYear[] }) {
+  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState<string | null>(null);
+
+  return (
+    <>
+      <button type="button" className="mt-3 flex min-h-11 w-full items-center text-[15px] font-semibold text-[#007AFF]" onClick={() => setOpen(true)}>
+        Historie obchodů
+      </button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent title="Historie obchodů" description="Roky jsou sbalené. Klepnutím se otevře seznam.">
+          {years.length === 0 && <p className="text-[15px] text-[#8e8e93]">Zatím žádný obchod.</p>}
+          <div className="divide-y divide-black/[0.06]">
+            {years.map((group) => {
+              const expanded = year === group.year;
+              return (
+                <div key={group.year}>
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center text-left text-[15px]"
+                    aria-expanded={expanded}
+                    onClick={() => setYear(expanded ? null : group.year)}
+                  >
+                    {group.year} · dokoupeno {formatKc(group.buyCzk)} · prodáno {formatKc(group.sellCzk)}
+                  </button>
+                  {expanded && (
+                    <ul className="pb-2">
+                      {group.trades.map((row) => (
+                        <li key={row.id} className="flex min-h-11 items-center justify-between gap-3 text-[15px] tabular-nums">
+                          <span className="w-14 shrink-0 text-[#8e8e93]">{formatShortDay(row.traded_at)}</span>
+                          <span className="min-w-0 flex-1 font-semibold">{formatTradeAmount(row)}</span>
+                          <span className="shrink-0">{formatKc(row.price_czk)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
 
@@ -125,20 +165,21 @@ function CorrectionForm({ signedIn, onSaved }: { signedIn: boolean; onSaved: () 
       return;
     }
     setText("");
-    setMessage("Oprava je zapsaná. Novější řádek platí.");
+    setOpen(false);
+    setMessage("");
     onSaved();
   }
 
   if (!open) {
     return (
-      <button type="button" className="mt-3 min-h-11 text-[14px] font-semibold text-[#8e8e93]" onClick={() => setOpen(true)}>
-        Opravit stav
+      <button type="button" className="flex min-h-11 items-center text-[14px] font-semibold text-[#8e8e93]" onClick={() => setOpen(true)}>
+        Upravit stav
       </button>
     );
   }
   return (
-    <div className="mt-3">
-      <p className="text-[13px] text-[#8e8e93]">Nepovinné. Trezor a Anycoin se sečtou. Sem můžeš zapsat jiný stav k dnešku.</p>
+    <div className="mt-1">
+      <p className="text-[13px] text-[#8e8e93]">Nepovinné. Nový řádek nahradí součet Trezoru a Anycoinu.</p>
       <input
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -148,33 +189,14 @@ function CorrectionForm({ signedIn, onSaved }: { signedIn: boolean; onSaved: () 
         className="mt-2 h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base"
       />
       <Button type="button" className="mt-2 w-full" disabled={saving} onClick={() => void save()}>
-        {saving ? "Zapisuji…" : "Zapsat opravu"}
+        {saving ? "Zapisuji…" : "Zapsat stav"}
       </Button>
       {message && <p className="mt-2 text-[13px] text-[#8e8e93]">{message}</p>}
     </div>
   );
 }
 
-function Figure({ label, primary, secondary }: { label: string; primary: string; secondary: string }) {
-  return (
-    <div>
-      <p className="text-[12px] text-[#8e8e93]">{label}</p>
-      <p className="mt-1 text-[16px] font-semibold tabular-nums">{primary}</p>
-      <p className="text-[12px] text-[#8e8e93] tabular-nums">{secondary}</p>
-    </div>
-  );
-}
-
-function formatDay(iso: string): string {
-  return new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" }).format(new Date(iso));
-}
-
-function formatYmd(ymd: string): string {
-  const [year, month, day] = ymd.split("-");
-  return `${Number(day)}. ${Number(month)}. ${year}`;
-}
-
-function formatClock(iso: string): string {
+function formatShortDay(iso: string): string {
   const parts = pragueParts(new Date(iso));
-  return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+  return `${parts.day}. ${parts.month}.`;
 }
