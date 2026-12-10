@@ -150,6 +150,22 @@ export function addCategory(state: AppState, category: Settings["categories"][nu
   return addCategories(state, [category], now);
 }
 
+/** Add the category that was just typed and put the open payment on it. A child wins over its parent. */
+export function assignCreatedCategory(
+  state: AppState,
+  paymentIds: string[],
+  category: Settings["categories"][number],
+  child?: Settings["categories"][number],
+  now = new Date(),
+): AppState {
+  const created = child ? [category, child] : [category];
+  const withCategories = addCategories(state, created, now);
+  const target = child?.id ?? category.id;
+  const ids = paymentIds.filter(Boolean);
+  if (!target || ids.length === 0) return withCategories;
+  return assignCategories(withCategories, ids, target, now);
+}
+
 export function addCategories(state: AppState, categories: Settings["categories"], now = new Date()): AppState {
   const known = new Set(state.settings.categories.map((item) => item.id));
   const extra = categories.filter((item) => item.id && !known.has(item.id));

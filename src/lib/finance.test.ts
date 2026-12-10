@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { addCash, addCategories, assignCategories, assignCategory, importEmail, splitTransaction } from "./actions";
+import { addCash, addCategories, assignCategories, assignCategory, assignCreatedCategory, importEmail, splitTransaction } from "./actions";
 import { allocatePaycheck } from "./allocate";
 import { queueLabel, shortPlace } from "./format";
 import { MORE_ROWS, TABS } from "./places";
@@ -394,6 +394,27 @@ describe("subcategories", () => {
     const next = assignCategories(addCategories(state, [pair.parent, pair.child!], NOW), [payment!.id], pair.child!.id, NOW);
     expect(next.settings.categories.some((item) => item.id === "zdravi")).toBe(true);
     expect(next.transactions.find((row) => row.id === payment!.id)?.category).toBe(pair.child!.id);
+  });
+
+  it("assigns the open payment when a new subcategory or category is saved", () => {
+    const state = createDemoState(NOW);
+    const open = unassignedPayments(state.transactions)[1];
+    const other = unassignedPayments(state.transactions)[0];
+    expect(open && other && open.id !== other.id).toBeTruthy();
+    const parent = { id: "predplatne", label: "Předplatné", icon: "gift" as const, tint: "#fff", color: "#000" };
+    const child = { id: "ai", label: "AI", icon: "gift" as const, tint: "#fff", color: "#000", parent_id: "predplatne" };
+    const base = addCategories(state, [parent], NOW);
+    const next = assignCreatedCategory(base, [open!.id], child, undefined, NOW);
+    expect(next.settings.categories).toEqual(expect.arrayContaining([expect.objectContaining({ id: "ai", parent_id: "predplatne" })]));
+    expect(next.transactions.find((row) => row.id === open!.id)?.category).toBe("ai");
+    expect(next.transactions.find((row) => row.id === other!.id)?.category).not.toBe("ai");
+
+    const fresh = { label: "Stream", icon: "gift" as const, tint: "#fff", color: "#000" };
+    const alone = assignCreatedCategory(state, [open!.id], { ...fresh, id: "stream" }, undefined, NOW);
+    expect(alone.transactions.find((row) => row.id === open!.id)?.category).toBe("stream");
+    const pair = newCategoryWithOptionalChild(state.settings.categories, fresh, "AI");
+    const withChild = assignCreatedCategory(state, [open!.id], pair.parent, pair.child, NOW);
+    expect(withChild.transactions.find((row) => row.id === open!.id)?.category).toBe(pair.child!.id);
   });
 
   it("moves several payments onto one subcategory", () => {

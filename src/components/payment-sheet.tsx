@@ -25,7 +25,7 @@ export function PaymentSheet({
   onClose: () => void;
   onSave: (id: string, patch: Partial<Pick<Transaction, "amount" | "merchant" | "account" | "note" | "category">>) => void;
   onDelete: (id: string) => void;
-  onCreate: (category: Category, child?: Category) => void;
+  onCreate: (category: Category, child: Category | undefined, paymentId: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [parentPick, setParentPick] = useState<string | null>(null);
@@ -45,8 +45,9 @@ export function PaymentSheet({
     setArmed(false);
     setError("");
     setParentPick(null);
-    // Only when this payment opens. A later category edit must not wipe the form.
-  }, [payment]);
+    // Only when another payment opens. A later edit of the same payment must not wipe the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payment?.id]);
 
   const amount = parseMoney(amountText);
 
@@ -167,7 +168,8 @@ export function PaymentSheet({
             parent={parentPick ? categories.find((item) => item.id === parentPick) : undefined}
             onClose={() => setCreating(false)}
             onSave={(category, child) => {
-              onCreate(category, child);
+              if (!payment) return;
+              onCreate(category, child, payment.id);
               setCreating(false);
               onClose();
             }}

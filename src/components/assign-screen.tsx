@@ -29,10 +29,11 @@ export function AssignScreen({
   onAdd: (amount: number, categoryId: string) => void;
   onEdit: (id: string) => void;
   onUndo: (id: string) => void;
-  onCreate: (category: Category, child?: Category) => void;
+  onCreate: (category: Category, child: Category | undefined, paymentId: string | null) => void;
   onDone?: () => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [creatingFor, setCreatingFor] = useState<string | null>(null);
   const [parentPick, setParentPick] = useState<string | null>(null);
   const waiting = unassignedPayments(state.transactions);
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -149,7 +150,10 @@ export function AssignScreen({
                 onAssign(current.id, categoryId);
                 setParentPick(null);
               }}
-              onNew={() => setCreating(true)}
+              onNew={() => {
+                setCreatingFor(current.id);
+                setCreating(true);
+              }}
             />
           ) : (
             <>
@@ -164,7 +168,10 @@ export function AssignScreen({
               setUndos((items) => [...items, current.id]);
               onAssign(current.id, categoryId);
             }}
-            onNew={() => setCreating(true)}
+            onNew={() => {
+              setCreatingFor(current.id);
+              setCreating(true);
+            }}
           />
             </>
           )}
@@ -202,8 +209,9 @@ export function AssignScreen({
           parent={parentPick ? state.settings.categories.find((item) => item.id === parentPick) : undefined}
           onClose={() => setCreating(false)}
           onSave={(category, child) => {
-            onCreate(category, child);
+            onCreate(category, child, creatingFor ?? current?.id ?? null);
             setCreating(false);
+            setCreatingFor(null);
             setParentPick(null);
           }}
         />

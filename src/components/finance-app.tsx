@@ -23,6 +23,7 @@ import {
   assignCategories,
   addCash,
   assignCategory,
+  assignCreatedCategory,
   deleteTransaction,
   importEmail,
   restoreDemo,
@@ -585,8 +586,9 @@ export function FinanceApp() {
             onCreate={(created) => commit(addCategory(state, created, now))}
             onOpenPayment={setEditingId}
             onMove={(ids, categoryIdValue, created) => {
-              const base = created?.length ? addCategories(state, created, now) : state;
-              const next = assignCategories(base, ids, categoryIdValue, now);
+              const next = created?.length
+                ? assignCreatedCategory(state, ids, created[0]!, created[1], now)
+                : assignCategories(state, ids, categoryIdValue, now);
               commit(next);
               noteParentAssignment(next, ids, categoryIdValue);
             }}
@@ -658,7 +660,7 @@ export function FinanceApp() {
               parent={state.settings.categories.find((item) => item.id === subOffer.parentId)}
               onClose={() => setSubCreating(false)}
               onSave={(created) => {
-                const next = assignCategories(addCategory(state, created, now), subOffer.ids, created.id, now);
+                const next = assignCreatedCategory(state, subOffer.ids, created, undefined, now);
                 commit(next);
                 setSubCreating(false);
                 setSubOffer(null);
@@ -690,13 +692,11 @@ export function FinanceApp() {
                 setSubOffer(null);
                 commit(updateTransaction(state, id, { category: null }, now));
               }}
-              onCreate={(category, child) => {
-                const current = unassignedPayments(state.transactions)[0];
-                const withCategory = addCategories(state, child ? [category, child] : [category], now);
-                const target = child?.id ?? category.id;
-                const next = current ? assignCategory(withCategory, current.id, target, now) : withCategory;
+              onCreate={(category, child, paymentId) => {
+                const ids = paymentId ? [paymentId] : [];
+                const next = assignCreatedCategory(state, ids, category, child, now);
                 commit(next);
-                if (current) noteParentAssignment(next, [current.id], target);
+                if (paymentId) noteParentAssignment(next, [paymentId], child?.id ?? category.id);
               }}
             />
           </div>
@@ -706,12 +706,10 @@ export function FinanceApp() {
           payment={editing}
           categories={state.settings.categories}
           onClose={() => setEditingId(null)}
-          onCreate={(category, child) => {
-            if (!editing) return;
-            const target = child?.id ?? category.id;
-            const next = updateTransaction(addCategories(state, child ? [category, child] : [category], now), editing.id, { category: target }, now);
+          onCreate={(category, child, paymentId) => {
+            const next = assignCreatedCategory(state, [paymentId], category, child, now);
             commit(next);
-            noteParentAssignment(next, [editing.id], target);
+            noteParentAssignment(next, [paymentId], child?.id ?? category.id);
           }}
           onSave={(id, patch) => {
             const next = updateTransaction(state, id, patch, now);
