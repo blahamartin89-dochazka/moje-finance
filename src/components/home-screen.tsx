@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatKc } from "@/lib/format";
-import { buildInvestments } from "@/lib/investments";
+import { buildInvestments, latestHolding, type HoldingSnapshot } from "@/lib/investments";
 import { spentInMonth, unassignedPayments } from "@/lib/select";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
@@ -26,6 +26,7 @@ export function HomeScreen({
   const [contractCount, setContractCount] = useState(0);
   const [waiting, setWaiting] = useState(0);
   const [nextContract, setNextContract] = useState<string | null>(null);
+  const [holdings, setHoldings] = useState<HoldingSnapshot[]>([]);
 
   useEffect(() => {
     if (!active || !signedIn) {
@@ -33,15 +34,27 @@ export function HomeScreen({
       setContractCount(0);
       setWaiting(0);
       setNextContract(null);
+      setHoldings([]);
       return;
     }
     const supabase = getSupabase();
     if (!supabase) return;
     let cancelled = false;
-    void supabase
-      .from("finance_contracts")
-      .select("title,finance_contract_terms(cancel_deadline,end_date,fixation_end,extracted_at)")
-      .then(({ data }) => {
+    void Promise.all([
+      supabase.from("finance_contracts").select("title,finance_contract_terms(cancel_deadline,end_date,fixation_end,extracted_at)"),
+      supabase.from("finance_holdings_snapshots").select("kind,taken_at,value_czk,created_at"),
+    ]).then(([contracts, snapshots]) => {
+      if (!cancelled && !snapshots.error && snapshots.data) {
+        setHoldings(
+          (snapshots.data as Array<HoldingSnapshot & { value_czk: number | string }>).map((row) => ({
+            kind: row.kind,
+            taken_at: String(row.taken_at).slice(0, 10),
+            created_at: row.created_at,
+            value_czk: Number(row.value_czk) || 0,
+          })),
+        );
+      }
+      const data = contracts.data;
         if (cancelled || !data) return;
         const rows = data as Array<{
           title: string;
@@ -71,7 +84,7 @@ export function HomeScreen({
         }
         setNextContract(next ? `${next.title} · ${formatYmd(next.when)}` : null);
         setDeadlines([...dates, ...investmentDeadlines(state, now)].sort((a, b) => a.when.localeCompare(b.when)));
-      });
+    });
     return () => {
       cancelled = true;
     };
@@ -83,7 +96,10 @@ export function HomeScreen({
   const investments = buildInvestments(state.transactions, now);
   const reserve = state.settings.reserve_current;
   const target = state.settings.reserve_target;
-  const reserveRatio = target > 0 ? Math.max(0, Math.min(1, reserve / target)) : 0;
+  const tradingCash = latestHolding(holdings, "hotovost_t212");
+  const akcie = latestHolding(holdings, "akcie");
+  const reserveShown = tradingCash ? tradingCash.value_czk + reserve : reserve;
+  const reserveRatio = target > 0 ? Math.max(0, Math.min(1, reserveShown / target)) : 0;
 
   return (
     <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
@@ -112,13 +128,25 @@ export function HomeScreen({
         <p className="text-[13px] font-medium text-[#8e8e93]">Investice</p>
         <div className="mt-2 space-y-1">
           {investments.buckets.map((bucket) => (
-            <p key={bucket.id} className="flex justify-between text-[15px]">
+            <p key={bucket.id} className="flex justify-between gap-3 text-[15px]">
               <span>{bucket.label}</span>
               <span className="font-semibold tabular-nums">
                 {moneyList(bucket.thisMonth)} · letos {moneyList(bucket.yearToDate)}
               </span>
             </p>
           ))}
+          <p className="flex justify-between gap-3 text-[15px]">
+            <span className="min-w-0">{investments.cashDeposits.label}</span>
+            <span className="shrink-0 text-right font-semibold tabular-nums">
+              {moneyList(investments.cashDeposits.thisMonth)} · letos {moneyList(investments.cashDeposits.yearToDate)}
+            </span>
+          </p>
+          <p className="flex justify-between gap-3 text-[15px]">
+            <span>Akcie</span>
+            <span className="font-semibold tabular-nums">
+              {akcie ? `${formatKc(akcie.value_czk)} k ${formatYmd(akcie.taken_at)}` : "zatím nezapsáno"}
+            </span>
+          </p>
         </div>
       </button>
 
@@ -134,8 +162,15 @@ export function HomeScreen({
       <button type="button" onClick={() => onOpen("nastaveni")} className="surface mb-3 w-full px-4 py-4 text-left">
         <p className="text-[13px] font-medium text-[#8e8e93]">Rezerva</p>
         <p className="mt-1 text-[17px] font-semibold tabular-nums">
-          {formatKc(reserve)} z {formatKc(target)}
+          {formatKc(reserveShown)} z {formatKc(target)}
         </p>
+        {tradingCash ? (
+          <p className="mt-1 text-[14px] text-[#3a3a3c]">
+            Hotovost Trading 212 {formatKc(tradingCash.value_czk)} k {formatYmd(tradingCash.taken_at)} · ostatní {formatKc(reserve)}
+          </p>
+        ) : (
+          <p className="mt-1 text-[14px] text-[#8e8e93]">Doplň hotovost na Trading 212 v Investicích.</p>
+        )}
         <span className="mt-3 block h-2 overflow-hidden rounded-full bg-[#e5e5ea]">
           <span className="block h-full rounded-full bg-[#34C759]" style={{ width: `${reserveRatio * 100}%` }} />
         </span>

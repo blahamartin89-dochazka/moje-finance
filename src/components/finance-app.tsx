@@ -316,7 +316,9 @@ export function FinanceApp() {
               )}
             </div>
           )}
-          {tab === "investice" && <InvestmentsScreen localRows={state.transactions} active={tab === "investice"} />}
+          {tab === "investice" && (
+            <InvestmentsScreen localRows={state.transactions} active={tab === "investice"} signedIn={Boolean(accountEmail)} />
+          )}
           {tab === "smlouvy" && <ContractsScreen signedIn={Boolean(accountEmail)} active={tab === "smlouvy"} />}
           {tab === "nastaveni" && (
             <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">

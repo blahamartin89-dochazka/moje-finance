@@ -1,38 +1,73 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { formatKc, monthTitle } from "@/lib/format";
-import { buildInvestments } from "@/lib/investments";
+import { Button } from "./ui/button";
+import { formatKc, monthTitle, pad2, pragueParts } from "@/lib/format";
+import { buildInvestments, HOLDING_KINDS, latestHolding, type HoldingKind } from "@/lib/investments";
 import { getSupabase } from "@/lib/supabase";
 import type { Transaction } from "@/lib/types";
 
 const COLUMNS =
   "id,booked_at,amount,currency,merchant,direction,category,source,external_id,duplicate_of";
+const SNAPSHOT_COLUMNS = "id,kind,taken_at,value_czk,note,created_at";
+const KIND_LABEL: Record<HoldingKind, string> = {
+  akcie: "Akcie",
+  hotovost_t212: "Hotovost Trading 212",
+  krypto: "Krypto",
+};
 
-export function InvestmentsScreen({ localRows, active }: { localRows: Transaction[]; active: boolean }) {
+type SnapshotRow = {
+  id: string;
+  kind: string;
+  taken_at: string;
+  value_czk: number;
+  note: string | null;
+  created_at: string;
+};
+
+export function InvestmentsScreen({
+  localRows,
+  active,
+  signedIn,
+}: {
+  localRows: Transaction[];
+  active: boolean;
+  signedIn: boolean;
+}) {
   const [rows, setRows] = useState<Transaction[]>(localRows);
+  const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
   const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [kind, setKind] = useState<HoldingKind>("akcie");
+  const [amount, setAmount] = useState("");
+  const [takenAt, setTakenAt] = useState(() => pragueToday());
+  const [saving, setSaving] = useState(false);
+  const [formMessage, setFormMessage] = useState("");
 
   const refresh = useCallback(async () => {
     setNow(new Date());
     const supabase = getSupabase();
     if (!supabase) {
       setRows(localRows);
+      setSnapshots([]);
       setOffline(true);
       return;
     }
     setLoading(true);
-    const { data, error } = await supabase.from("finance_transactions").select(COLUMNS);
+    const [tx, snaps] = await Promise.all([
+      supabase.from("finance_transactions").select(COLUMNS),
+      supabase.from("finance_holdings_snapshots").select(SNAPSHOT_COLUMNS),
+    ]);
     setLoading(false);
-    if (error || !data) {
+    if (tx.error || !tx.data) {
       setRows(localRows);
       setOffline(true);
-      return;
+    } else {
+      setOffline(false);
+      setRows(tx.data as Transaction[]);
     }
-    setOffline(false);
-    setRows(data as Transaction[]);
+    if (!snaps.error && snaps.data) setSnapshots(snaps.data.map(normalizeSnapshot));
   }, [localRows]);
 
   useEffect(() => {
@@ -51,8 +86,40 @@ export function InvestmentsScreen({ localRows, active }: { localRows: Transactio
     };
   }, [active, refresh]);
 
+  async function saveSnapshot() {
+    if (!signedIn) {
+      setFormMessage("Nejdřív se přihlas.");
+      return;
+    }
+    const value = parseCzk(amount);
+    if (value == null || !/^\d{4}-\d{2}-\d{2}$/.test(takenAt)) {
+      setFormMessage("Vyplň částku a datum.");
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) return;
+    setSaving(true);
+    setFormMessage("");
+    const inserted = await supabase.from("finance_holdings_snapshots").insert({
+      kind,
+      value_czk: value,
+      taken_at: takenAt,
+    });
+    setSaving(false);
+    if (inserted.error) {
+      setFormMessage("Stav se nepodařilo zapsat.");
+      return;
+    }
+    setAmount("");
+    setFormMessage("Stav je zapsaný.");
+    await refresh();
+  }
+
   const report = buildInvestments(rows, now);
-  const peak = Math.max(1, ...report.months.flatMap((month) => [month.krypto, month.akcie]));
+  const akcie = latestHolding(snapshots, "akcie");
+  const hotovost = latestHolding(snapshots, "hotovost_t212");
+  const kryptoStav = latestHolding(snapshots, "krypto");
+  const peak = Math.max(1, ...report.months.flatMap((month) => [month.krypto, month.vklady]));
 
   return (
     <div className="px-5 pt-[max(14px,env(safe-area-inset-top))] pb-10">
@@ -70,6 +137,46 @@ export function InvestmentsScreen({ localRows, active }: { localRows: Transactio
       {offline && (
         <p className="mb-3 text-[13px] text-[#8e8e93]">Offline. Ukazuju, co je uložené v telefonu.</p>
       )}
+
+      <section className="surface mb-3 px-4 py-4">
+        <h2 className="text-[20px] font-bold">Akcie</h2>
+        {akcie ? (
+          <>
+            <p className="mt-2 text-[28px] leading-none font-bold tabular-nums">{formatKc(akcie.value_czk)}</p>
+            <p className="mt-1 text-[14px] text-[#8e8e93]">k {formatYmd(akcie.taken_at)}</p>
+          </>
+        ) : (
+          <p className="mt-2 text-[14px] text-[#8e8e93]">Zatím není zapsaný stav.</p>
+        )}
+      </section>
+
+      <section className="surface mb-3 px-4 py-4">
+        <h2 className="text-[20px] font-bold">{report.cashDeposits.label}</h2>
+        {hotovost && (
+          <p className="mt-2 text-[14px] text-[#3a3a3c]">
+            Stav hotovosti k {formatYmd(hotovost.taken_at)}: {formatKc(hotovost.value_czk)}
+          </p>
+        )}
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <Total label="Tento měsíc" totals={report.cashDeposits.thisMonth} />
+          <Total label="Minulý měsíc" totals={report.cashDeposits.previousMonth} />
+          <Total label="Letos" totals={report.cashDeposits.yearToDate} />
+        </div>
+        <ul className="mt-3 divide-y divide-black/[0.04]">
+          {report.cashDeposits.deposits.length === 0 && (
+            <li className="py-2 text-[14px] text-[#8e8e93]">Zatím žádný vklad.</li>
+          )}
+          {report.cashDeposits.deposits.map((deposit) => (
+            <li key={deposit.id} className="flex items-baseline justify-between gap-3 py-2">
+              <span className="text-[15px]">
+                {deposit.merchant}
+                <span className="mt-0.5 block text-[13px] text-[#8e8e93]">{formatDay(deposit.booked_at)}</span>
+              </span>
+              <span className="text-[15px] font-semibold tabular-nums">{money(deposit.amount, deposit.currency)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {report.buckets.map((bucket) => (
         <section key={bucket.id} className="surface mb-3 px-4 py-4">
@@ -97,16 +204,21 @@ export function InvestmentsScreen({ localRows, active }: { localRows: Transactio
               </li>
             ))}
           </ul>
+          {bucket.id === "krypto" && kryptoStav && (
+            <p className="mt-2 text-[13px] text-[#8e8e93]">
+              Zapsaný stav k {formatYmd(kryptoStav.taken_at)}: {formatKc(kryptoStav.value_czk)}
+            </p>
+          )}
         </section>
       ))}
 
       <section className="surface mb-3 px-4 py-4">
         <h2 className="text-[17px] font-semibold">Nákupy po měsících</h2>
-        <p className="mt-1 text-[12px] text-[#8e8e93]">Modrá je krypto, fialová akcie. Jen koruny.</p>
+        <p className="mt-1 text-[12px] text-[#8e8e93]">Modrá je krypto, fialová vklady na Trading 212. Jen koruny.</p>
         <div className="mt-3 flex h-28 items-end gap-1">
           {report.months.map((month) => (
             <div key={month.month} className="flex h-full flex-1 flex-col justify-end gap-0.5">
-              <div className="rounded-sm bg-[#AF52DE]" style={{ height: `${(month.akcie / peak) * 100}%` }} />
+              <div className="rounded-sm bg-[#AF52DE]" style={{ height: `${(month.vklady / peak) * 100}%` }} />
               <div className="rounded-sm bg-[#007AFF]" style={{ height: `${(month.krypto / peak) * 100}%` }} />
               <span className="text-center text-[9px] text-[#8e8e93]">{monthTitle(month.month).slice(0, 3)}</span>
             </div>
@@ -118,7 +230,7 @@ export function InvestmentsScreen({ localRows, active }: { localRows: Transactio
         <h2 className="text-[17px] font-semibold">Prodeje letos</h2>
         <p className="mt-1 text-[22px] font-bold tabular-nums">{formatKc(report.salesCzk)}</p>
         <p className="mt-1 text-[13px] leading-5 text-[#8e8e93]">
-          Limit osvobození je 100&nbsp;000&nbsp;Kč. Příjem z Anycoinu a Trading 212 v korunách.
+          Limit osvobození je 100&nbsp;000&nbsp;Kč. Příjem z Anycoinu v korunách. Hotovost na Trading 212 se sem nepočítá.
         </p>
         {report.saleWarning === "blizko" && (
           <p className="mt-2 text-[14px] font-semibold text-[#c93400]">Blížíš se k limitu 100&nbsp;000&nbsp;Kč.</p>
@@ -126,6 +238,49 @@ export function InvestmentsScreen({ localRows, active }: { localRows: Transactio
         {report.saleWarning === "pres" && (
           <p className="mt-2 text-[14px] font-semibold text-[#ff3b30]">Přes limit 100&nbsp;000&nbsp;Kč. Prodeje už nemusí být osvobozené.</p>
         )}
+      </section>
+
+      <section className="surface mt-3 px-4 py-4">
+        <h2 className="text-[17px] font-semibold">Zapsat stav</h2>
+        <p className="mt-1 text-[13px] leading-5 text-[#8e8e93]">Nový řádek. Starší zápisy zůstávají a platí ten nejnovější.</p>
+        <label className="mt-3 block text-[13px] font-semibold text-[#8e8e93]">
+          Druh
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as HoldingKind)}
+            className="mt-1 h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base font-normal text-[#1c1c1e]"
+          >
+            {HOLDING_KINDS.map((item) => (
+              <option key={item} value={item}>
+                {KIND_LABEL[item]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mt-3 block text-[13px] font-semibold text-[#8e8e93]">
+          Hodnota v Kč
+          <input
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            inputMode="decimal"
+            aria-label="Hodnota v Kč"
+            className="mt-1 h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base font-normal text-[#1c1c1e] outline-none ring-[#007AFF] focus-visible:ring-2"
+          />
+        </label>
+        <label className="mt-3 block text-[13px] font-semibold text-[#8e8e93]">
+          Datum
+          <input
+            type="date"
+            value={takenAt}
+            onChange={(event) => setTakenAt(event.target.value)}
+            aria-label="Datum stavu"
+            className="mt-1 h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base font-normal text-[#1c1c1e]"
+          />
+        </label>
+        <Button type="button" className="mt-4 w-full" disabled={saving} onClick={() => void saveSnapshot()}>
+          {saving ? "Zapisuji…" : "Zapsat stav"}
+        </Button>
+        {formMessage && <p className="mt-2 text-[13px] text-[#8e8e93]">{formMessage}</p>}
       </section>
     </div>
   );
@@ -150,6 +305,24 @@ function money(amount: number, currency: string): string {
 function formatDay(iso: string): string {
   const date = new Date(iso);
   return new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" }).format(date);
+}
+
+function normalizeSnapshot(row: SnapshotRow): SnapshotRow {
+  const value = typeof row.value_czk === "number" ? row.value_czk : Number(row.value_czk);
+  return { ...row, value_czk: Number.isFinite(value) ? value : 0, taken_at: String(row.taken_at).slice(0, 10) };
+}
+
+function pragueToday(now = new Date()): string {
+  const parts = pragueParts(now);
+  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+}
+
+function parseCzk(raw: string): number | null {
+  const cleaned = raw.replace(/\s/g, "").replace(",", ".");
+  if (!cleaned) return null;
+  const value = Number(cleaned);
+  if (!Number.isFinite(value) || value < 0 || value > 1_000_000_000) return null;
+  return Math.round(value * 100) / 100;
 }
 
 function formatYmd(ymd: string): string {

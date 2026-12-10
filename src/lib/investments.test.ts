@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildInvestments, classify, isStatementRow } from "./investments";
+import { buildInvestments, classify, isStatementRow, latestHolding } from "./investments";
 import type { Transaction } from "./types";
 
 const NOW = new Date("2026-12-10T12:00:00+01:00");
 
 describe("investments", () => {
-  it("splits Anycoin and Trading 212 and ignores statement deposits", () => {
+  it("keeps Anycoin as krypto and counts Trading 212 transfers as cash deposits", () => {
     const report = buildInvestments(
       [
         row({ id: "k1", merchant: "Anycoin", amount: 1000, booked_at: "2026-12-02T10:00:00+01:00" }),
@@ -27,12 +27,14 @@ describe("investments", () => {
       NOW,
     );
     const krypto = report.buckets.find((bucket) => bucket.id === "krypto")!;
-    const akcie = report.buckets.find((bucket) => bucket.id === "akcie")!;
+    expect(report.buckets.map((bucket) => bucket.id)).toEqual(["krypto"]);
     expect(krypto.thisMonth).toEqual([{ currency: "CZK", amount: 1000 }]);
     expect(krypto.previousMonth).toEqual([{ currency: "CZK", amount: 200 }]);
     expect(krypto.yearToDate).toEqual([{ currency: "CZK", amount: 1200 }]);
-    expect(akcie.thisMonth).toEqual([{ currency: "CZK", amount: 5000 }]);
-    expect(report.months[11]).toEqual({ month: "2026-12", krypto: 1000, akcie: 5000 });
+    expect(report.cashDeposits.label).toBe("Hotovost Trading 212 – vklady");
+    expect(report.cashDeposits.thisMonth).toEqual([{ currency: "CZK", amount: 5000 }]);
+    expect(report.cashDeposits.deposits.map((item) => item.id)).toEqual(["a1"]);
+    expect(report.months[11]).toEqual({ month: "2026-12", krypto: 1000, vklady: 5000 });
     expect(report.salesCzk).toBe(90000);
     expect(report.saleWarning).toBe("blizko");
     expect(krypto.purchases.map((item) => item.id)).toEqual(["k1", "old"]);
@@ -47,14 +49,35 @@ describe("investments", () => {
     expect(event.kind).toBe("nakup");
   });
 
-  it("counts an incoming Trading 212 payment as a sale and warns over the limit", () => {
+  it("does not treat Trading 212 cash coming back as a stock sale", () => {
     const report = buildInvestments(
-      [row({ merchant: "Trading 212", amount: 120000, direction: "in", booked_at: "2026-03-01T10:00:00+01:00" })],
+      [
+        row({ merchant: "Trading 212", amount: 120000, direction: "in", booked_at: "2026-03-01T10:00:00+01:00" }),
+        row({
+          merchant: "Trading 212",
+          amount: 8000,
+          direction: "out",
+          source: "manual",
+          external_id: "t212_statement|vklad",
+        }),
+      ],
       NOW,
     );
-    expect(report.buckets.find((bucket) => bucket.id === "akcie")!.purchases).toHaveLength(0);
-    expect(report.salesCzk).toBe(120000);
-    expect(report.saleWarning).toBe("pres");
+    expect(report.cashDeposits.deposits).toHaveLength(0);
+    expect(report.salesCzk).toBe(0);
+    expect(report.saleWarning).toBe("ok");
+  });
+
+  it("keeps the newest snapshot for each kind", () => {
+    const rows = [
+      { kind: "akcie", taken_at: "2026-11-28", created_at: "2026-11-28T10:00:00Z", value_czk: 66640 },
+      { kind: "akcie", taken_at: "2026-11-01", created_at: "2026-12-01T10:00:00Z", value_czk: 100 },
+      { kind: "akcie", taken_at: "2026-11-28", created_at: "2026-11-28T12:00:00Z", value_czk: 67000 },
+      { kind: "hotovost_t212", taken_at: "2026-12-01", created_at: "2026-12-01T10:00:00Z", value_czk: 4200 },
+    ];
+    expect(latestHolding(rows, "akcie")?.value_czk).toBe(67000);
+    expect(latestHolding(rows, "hotovost_t212")?.value_czk).toBe(4200);
+    expect(latestHolding(rows, "krypto")).toBeNull();
   });
 });
 

@@ -2,10 +2,11 @@ import { monthKeyOf, pragueMonthKey, pragueParts, shiftMonth } from "./format";
 import type { Transaction } from "./types";
 
 /** Merchant names can be added here later. Matching ignores case and spaces. */
-export const INVESTMENT_BUCKETS = [
-  { id: "krypto", label: "Krypto", merchants: ["anycoin"] },
-  { id: "akcie", label: "Akcie", merchants: ["trading 212", "trading212"] },
-] as const;
+export const INVESTMENT_BUCKETS = [{ id: "krypto", label: "Krypto", merchants: ["anycoin"] }] as const;
+
+export const CASH_DEPOSIT_LABEL = "Hotovost Trading 212 – vklady";
+export const HOLDING_KINDS = ["akcie", "hotovost_t212", "krypto"] as const;
+export type HoldingKind = (typeof HOLDING_KINDS)[number];
 
 export type BucketId = (typeof INVESTMENT_BUCKETS)[number]["id"];
 
@@ -30,6 +31,21 @@ export type InvestmentEvent = {
 
 export type MoneyTotal = { currency: string; amount: number };
 
+export type CashDeposit = {
+  id: string;
+  booked_at: string;
+  amount: number;
+  currency: string;
+  merchant: string;
+};
+
+export type HoldingSnapshot = {
+  kind: string;
+  taken_at: string;
+  created_at: string;
+  value_czk: number;
+};
+
 export type InvestmentReport = {
   buckets: Array<{
     id: BucketId;
@@ -39,7 +55,14 @@ export type InvestmentReport = {
     yearToDate: MoneyTotal[];
     purchases: InvestmentEvent[];
   }>;
-  months: Array<{ month: string; krypto: number; akcie: number }>;
+  cashDeposits: {
+    label: typeof CASH_DEPOSIT_LABEL;
+    thisMonth: MoneyTotal[];
+    previousMonth: MoneyTotal[];
+    yearToDate: MoneyTotal[];
+    deposits: CashDeposit[];
+  };
+  months: Array<{ month: string; krypto: number; vklady: number }>;
   salesCzk: number;
   saleWarning: "ok" | "blizko" | "pres";
 };
@@ -49,8 +72,20 @@ type Row = Pick<
   "id" | "booked_at" | "amount" | "currency" | "merchant" | "direction" | "category" | "source" | "external_id" | "duplicate_of"
 >;
 
+export function latestHolding<T extends HoldingSnapshot>(rows: T[], kind: HoldingKind): T | null {
+  let best: T | null = null;
+  for (const row of rows) {
+    if (row.kind !== kind) continue;
+    if (!best || row.taken_at > best.taken_at || (row.taken_at === best.taken_at && row.created_at > best.created_at)) {
+      best = row;
+    }
+  }
+  return best;
+}
+
 export function buildInvestments(rows: Row[], now = new Date()): InvestmentReport {
   const events = rows.flatMap((row) => classify(row, now));
+  const deposits = rows.flatMap((row) => cashDeposit(row));
   const thisMonth = pragueMonthKey(now);
   const previousMonth = shiftMonth(thisMonth, -1);
   const year = thisMonth.slice(0, 4);
@@ -73,10 +108,11 @@ export function buildInvestments(rows: Row[], now = new Date()): InvestmentRepor
   const months = Array.from({ length: 12 }, (_, index) => {
     const month = `${year}-${String(index + 1).padStart(2, "0")}`;
     const inMonth = events.filter((event) => event.kind === "nakup" && event.currency === "CZK" && monthKeyOf(event.booked_at) === month);
+    const deposited = deposits.filter((event) => event.currency === "CZK" && monthKeyOf(event.booked_at) === month);
     return {
       month,
       krypto: total(inMonth.filter((event) => event.bucket === "krypto")),
-      akcie: total(inMonth.filter((event) => event.bucket === "akcie")),
+      vklady: total(deposited),
     };
   });
 
@@ -86,8 +122,16 @@ export function buildInvestments(rows: Row[], now = new Date()): InvestmentRepor
     ),
   );
 
+  const sortedDeposits = [...deposits].sort((a, b) => b.booked_at.localeCompare(a.booked_at));
   return {
     buckets,
+    cashDeposits: {
+      label: CASH_DEPOSIT_LABEL,
+      thisMonth: sum(sortedDeposits.filter((event) => monthKeyOf(event.booked_at) === thisMonth)),
+      previousMonth: sum(sortedDeposits.filter((event) => monthKeyOf(event.booked_at) === previousMonth)),
+      yearToDate: sum(sortedDeposits.filter((event) => monthKeyOf(event.booked_at).startsWith(year))),
+      deposits: sortedDeposits,
+    },
     months,
     salesCzk,
     saleWarning: salesCzk >= SALE_EXEMPTION_CZK ? "pres" : salesCzk >= SALE_NEAR_CZK ? "blizko" : "ok",
@@ -122,7 +166,25 @@ export function isStatementRow(row: Pick<Row, "source" | "external_id">): boolea
   return row.source === STATEMENT_SOURCE && (row.external_id ?? "").startsWith(STATEMENT_EXTERNAL_PREFIX);
 }
 
-function sum(events: InvestmentEvent[]): MoneyTotal[] {
+function cashDeposit(row: Row): CashDeposit[] {
+  if (row.duplicate_of || row.direction === "in" || isStatementRow(row)) return [];
+  if (!isTrading212(row.merchant)) return [];
+  return [
+    {
+      id: row.id,
+      booked_at: row.booked_at,
+      amount: row.amount,
+      currency: (row.currency || "CZK").toUpperCase(),
+      merchant: row.merchant?.trim() || "Trading 212",
+    },
+  ];
+}
+
+function isTrading212(merchant: string | null | undefined): boolean {
+  return fold(merchant ?? "").replace(/ /g, "").includes("trading212");
+}
+
+function sum(events: Array<{ currency: string; amount: number }>): MoneyTotal[] {
   const map = new Map<string, number>();
   for (const event of events) map.set(event.currency, (map.get(event.currency) ?? 0) + event.amount);
   return [...map.entries()]
@@ -130,7 +192,7 @@ function sum(events: InvestmentEvent[]): MoneyTotal[] {
     .sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
-function total(events: InvestmentEvent[]): number {
+function total(events: Array<{ amount: number }>): number {
   return Math.round(events.reduce((sum, event) => sum + event.amount, 0) * 100) / 100;
 }
 
