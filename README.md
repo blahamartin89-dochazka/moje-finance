@@ -1,6 +1,6 @@
-# Moje finance
+# Můj život
 
-Osobní měsíční plán a výdaje pro iPhone. Česká PWA: přehled měsíce, přiřazení plateb jedním klepnutím a návrh, jak rozdělit výplatu.
+Osobní přehled pro iPhone: peníze, investice a smlouvy. Adresa zůstává `/moje-finance/`.
 
 ## Spuštění
 
@@ -12,7 +12,7 @@ npm run dev
 
 Aplikace běží na [http://127.0.0.1:43123/moje-finance/](http://127.0.0.1:43123/moje-finance/). Bez Supabase drží data v telefonu (localStorage) a začne ukázkovým listopadem, ať je hned vidět, jak vypadá.
 
-Na iPhonu otevři stránku v Safari → Sdílet → Přidat na plochu. Jméno ikony je **Moje finance**, popis **měsíční plán a výdaje**.
+Na iPhonu otevři stránku v Safari → Sdílet → Přidat na plochu. Jméno ikony je **Můj život**.
 
 ## Obrazovky
 

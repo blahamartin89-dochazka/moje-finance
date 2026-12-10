@@ -1,4 +1,4 @@
-const CACHE = "moje-finance-v2";
+const CACHE = "moje-finance-v3";
 const BASE = "/moje-finance";
 
 self.addEventListener("install", (event) => {

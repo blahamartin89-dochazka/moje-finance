@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Home-screen icon: a green budget ring on a dark tile."""
+"""Home-screen icon: a white house on iOS blue."""
 
-import math
 import struct
 import zlib
 from pathlib import Path
@@ -14,22 +13,19 @@ def chunk(tag: bytes, data: bytes) -> bytes:
 
 
 def pixel(size: int, x: float, y: float) -> tuple[int, int, int, int]:
-    bg = (17, 19, 24)
-    cx = (size - 1) / 2
-    cy = (size - 1) / 2
-    dx = x - cx
-    dy = y - cy
-    radius = math.hypot(dx, dy)
-    ring = size * 0.30
-    stroke = size * 0.062
-    dist = abs(radius - ring)
-    half = stroke / 2
-    if dist >= half + 1.2:
+    bg = (0, 122, 255)
+    ink = (255, 255, 255)
+    nx = x / size
+    ny = y / size
+    # Roof triangle and a square body, centered.
+    roof = 0.22 <= nx <= 0.78 and 0.24 <= ny <= 0.50 and abs(nx - 0.5) <= (ny - 0.18) * 0.72
+    body = 0.32 <= nx <= 0.68 and 0.46 <= ny <= 0.76
+    door = 0.455 <= nx <= 0.545 and 0.58 <= ny <= 0.76
+    if door:
         return (*bg, 255)
-    angle = (math.atan2(dy, dx) + math.pi / 2) % (2 * math.pi)
-    ink = (52, 199, 89) if angle / (2 * math.pi) < 0.62 else (58, 62, 72)
-    coverage = max(0.0, min(1.0, (half + 0.8 - dist) / 1.6))
-    return tuple(int(bg[i] * (1 - coverage) + ink[i] * coverage) for i in range(3)) + (255,)
+    if roof or body:
+        return (*ink, 255)
+    return (*bg, 255)
 
 
 def write_png(path: Path, size: int) -> None:

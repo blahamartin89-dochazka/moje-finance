@@ -2,17 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "./ui/button";
+import { CONTRACT_TYPES, contractMatches, groupContracts, type ContractTypeId } from "@/lib/contracts";
 import { getSupabase } from "@/lib/supabase";
 
-const TYPES = [
-  { id: "dum", label: "Dům" },
-  { id: "auto", label: "Auto" },
-  { id: "zivot", label: "Životní" },
-  { id: "hypoteka", label: "Hypotéka" },
-  { id: "jine", label: "Jiné" },
-] as const;
-
-type ContractType = (typeof TYPES)[number]["id"];
+type ContractType = ContractTypeId;
 
 type Terms = {
   id: string;
@@ -53,9 +46,13 @@ type Deadline = { when: string; label: string; title: string };
 export function ContractsScreen({ signedIn, active }: { signedIn: boolean; active: boolean }) {
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [kind, setKind] = useState<ContractType>("dum");
+  const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editType, setEditType] = useState<ContractType>("dum");
+  const [editTitle, setEditTitle] = useState("");
 
   const refresh = useCallback(async () => {
     const supabase = getSupabase();
@@ -96,7 +93,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
     }
     setPending(true);
     setMessage("");
-    const title = TYPES.find((item) => item.id === kind)?.label ?? "Smlouva";
+    const title = CONTRACT_TYPES.find((item) => item.id === kind)?.label ?? "Smlouva";
     const created = await supabase.from("finance_contracts").insert({ user_id: userId, type: kind, title }).select("id").single();
     if (created.error || !created.data) {
       setPending(false);
@@ -151,6 +148,23 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
     window.open(signed.data.signedUrl, "_blank", "noopener");
   }
 
+  async function saveEdit(contract: Contract) {
+    const title = editTitle.trim();
+    if (!title) {
+      setMessage("Název nesmí být prázdný.");
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) return;
+    const saved = await supabase.from("finance_contracts").update({ type: editType, title }).eq("id", contract.id);
+    if (saved.error) {
+      setMessage("Úpravu se nepodařilo uložit.");
+      return;
+    }
+    setEditId(null);
+    await refresh();
+  }
+
   async function remove(contract: Contract) {
     const supabase = getSupabase();
     if (!supabase) return;
@@ -166,6 +180,19 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
   }
 
   const deadlines = upcoming(contracts);
+  const visible = contracts.filter((contract) => {
+    const terms = latestTerms(contract.finance_contract_terms);
+    return contractMatches(
+      {
+        type: contract.type,
+        title: contract.title,
+        provider: terms?.provider ?? null,
+        contractNumber: terms?.contract_number ?? null,
+      },
+      query,
+    );
+  });
+  const groups = groupContracts(visible);
 
   return (
     <div className="px-5 pt-[max(14px,env(safe-area-inset-top))] pb-10">
@@ -176,7 +203,7 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
           <section className="surface mb-3 space-y-3 px-4 py-4">
             <p className="text-[15px] font-semibold">Nová smlouva</p>
             <div className="flex flex-wrap gap-2">
-              {TYPES.map((item) => (
+              {CONTRACT_TYPES.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -232,16 +259,75 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
             </section>
           )}
 
-          {contracts.map((contract) => {
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Hledat poskytovatele, název nebo číslo"
+            aria-label="Hledat smlouvu"
+            className="mb-3 h-11 w-full rounded-xl bg-white px-3 text-base outline-none ring-[#007AFF] focus-visible:ring-2"
+          />
+
+          {groups.length === 0 && (
+            <p className="mb-3 text-[14px] text-[#8e8e93]">{query.trim() ? "Nic neodpovídá hledání." : "Zatím žádná smlouva."}</p>
+          )}
+
+          {groups.map((group) => (
+            <section key={group.id} className="mb-4">
+              <h2 className="mb-2 px-1 text-[13px] font-semibold tracking-wide text-[#8e8e93] uppercase">
+                {group.label} · {group.items.length}
+              </h2>
+              {group.items.map((contract) => {
             const latest = latestTerms(contract.finance_contract_terms);
+            const editing = editId === contract.id;
             return (
               <section key={contract.id} className="surface mb-3 px-4 py-4">
+                {editing ? (
+                  <div className="space-y-3">
+                    <input
+                      value={editTitle}
+                      onChange={(event) => setEditTitle(event.target.value)}
+                      aria-label="Název smlouvy"
+                      className="h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base outline-none ring-[#007AFF] focus-visible:ring-2"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      {CONTRACT_TYPES.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setEditType(item.id)}
+                          className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${editType === item.id ? "bg-[#007AFF] text-white" : "bg-[#f2f2f7] text-[#1c1c1e]"}`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                    <Button type="button" className="w-full" onClick={() => void saveEdit(contract)}>
+                      Uložit
+                    </Button>
+                    <Button type="button" variant="secondary" className="w-full" onClick={() => setEditId(null)}>
+                      Zrušit
+                    </Button>
+                  </div>
+                ) : (
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-[17px] font-semibold">{contract.title}</h2>
+                    <h3 className="text-[17px] font-semibold">{contract.title}</h3>
                     <p className="text-[13px] text-[#8e8e93]">{latest ? "Zpracováno" : "Čeká na zpracování"}</p>
                   </div>
+                  <button
+                    type="button"
+                    className="text-[15px] font-semibold text-[#007AFF]"
+                    onClick={() => {
+                      setEditId(contract.id);
+                      setEditType(contract.type);
+                      setEditTitle(contract.title);
+                      setConfirmId(null);
+                    }}
+                  >
+                    Upravit
+                  </button>
                 </div>
+                )}
                 <ul className="mt-2 space-y-1">
                   {contract.finance_contract_files.map((file) => (
                     <li key={file.id}>
@@ -269,7 +355,9 @@ export function ContractsScreen({ signedIn, active }: { signedIn: boolean; activ
                 )}
               </section>
             );
-          })}
+              })}
+            </section>
+          ))}
           {message && <p className="text-[13px] text-[#8e8e93]">{message}</p>}
         </>
       )}

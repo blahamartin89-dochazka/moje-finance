@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IphoneLink } from "./iphone-link";
 import { SampleBadge } from "./overview-screen";
 import { Input } from "./ui/input";
@@ -23,24 +23,11 @@ export function PaycheckScreen({
   state,
   onMonth,
   onIncome,
-  onSettings,
-  onImport,
-  onFresh,
-  onDemo,
-  accountEmail,
-  onLogout,
 }: {
   state: AppState;
   onMonth: (delta: number) => void;
   onIncome: (month: string, amount: number) => void;
-  onSettings: (patch: Partial<Settings>) => void;
-  onImport: (subject: string, body: string) => string;
-  onFresh: () => void;
-  onDemo?: () => void;
-  accountEmail: string | null;
-  onLogout: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const income = incomeFor(state);
   const allocation = allocatePaycheck(income, state.settings);
   const year = state.month.slice(0, 4);
@@ -100,27 +87,6 @@ export function PaycheckScreen({
         {state.demo ? " Částky si později nastavíš." : ""}
       </p>
 
-      <button
-        type="button"
-        className="mt-5 flex w-full items-center justify-between px-1 py-2 text-left"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span className="text-[17px] font-semibold text-[#1c1c1e]">Nastavení</span>
-        <ChevronDown size={20} className={`text-[#8e8e93] transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-
-      {open && (
-        <SettingsPanel
-          state={state}
-          onSettings={onSettings}
-          onImport={onImport}
-          onFresh={onFresh}
-          onDemo={onDemo}
-          accountEmail={accountEmail}
-          onLogout={onLogout}
-        />
-      )}
     </div>
   );
 }
@@ -146,7 +112,7 @@ function IncomeInput({ value, onCommit }: { value: number; onCommit: (amount: nu
   );
 }
 
-function SettingsPanel({
+export function SettingsPanel({
   state,
   onSettings,
   onImport,
@@ -171,8 +137,8 @@ function SettingsPanel({
   return (
     <div className="space-y-3">
       <div className="px-1 pt-1">
-        <p className="text-[20px] font-bold text-[#1c1c1e]">Moje finance</p>
-        <p className="text-[14px] text-[#8e8e93]">měsíční plán a výdaje</p>
+        <p className="text-[20px] font-bold text-[#1c1c1e]">Můj život</p>
+        <p className="text-[14px] text-[#8e8e93]">peníze, investice a smlouvy</p>
       </div>
 
       <section className="surface px-4 py-2">
@@ -236,7 +202,7 @@ function SettingsPanel({
 
       <section className="surface space-y-3 px-4 py-4">
         <p className="text-[13px] leading-5 text-[#8e8e93]">
-          Na iPhonu otevři tuhle stránku v Safari, klepni na Sdílet a vyber Přidat na plochu. Ikona se bude jmenovat Moje finance.
+          Na iPhonu otevři tuhle stránku v Safari, klepni na Sdílet a vyber Přidat na plochu. Ikona se bude jmenovat Můj život.
         </p>
         <Button type="button" variant={freshArmed ? "destructive" : "secondary"} className="w-full" onClick={() => (freshArmed ? onFresh() : setFreshArmed(true))}>
           {freshArmed ? "Opravdu smazat platby" : "Začít nanovo"}

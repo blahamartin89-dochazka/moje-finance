@@ -1,0 +1,192 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { formatKc } from "@/lib/format";
+import { buildInvestments } from "@/lib/investments";
+import { spentInMonth, unassignedPayments } from "@/lib/select";
+import { getSupabase } from "@/lib/supabase";
+import type { AppState } from "@/lib/types";
+
+type Deadline = { when: string; text: string; target: "investice" | "smlouvy" };
+
+export function HomeScreen({
+  state,
+  now,
+  signedIn,
+  active,
+  onOpen,
+}: {
+  state: AppState;
+  now: Date;
+  signedIn: boolean;
+  active: boolean;
+  onOpen: (target: "penize" | "priradit" | "investice" | "smlouvy" | "nastaveni") => void;
+}) {
+  const [deadlines, setDeadlines] = useState<Deadline[]>([]);
+  const [contractCount, setContractCount] = useState(0);
+  const [waiting, setWaiting] = useState(0);
+  const [nextContract, setNextContract] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!active || !signedIn) {
+      setDeadlines(investmentDeadlines(state, now));
+      setContractCount(0);
+      setWaiting(0);
+      setNextContract(null);
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) return;
+    let cancelled = false;
+    void supabase
+      .from("finance_contracts")
+      .select("title,finance_contract_terms(cancel_deadline,end_date,fixation_end,extracted_at)")
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const rows = data as Array<{
+          title: string;
+          finance_contract_terms: Array<{
+            cancel_deadline: string | null;
+            end_date: string | null;
+            fixation_end: string | null;
+            extracted_at: string;
+          }>;
+        }>;
+        setContractCount(rows.length);
+        setWaiting(rows.filter((row) => row.finance_contract_terms.length === 0).length);
+        const dates: Deadline[] = [];
+        let next: { when: string; title: string } | null = null;
+        for (const row of rows) {
+          const terms = [...row.finance_contract_terms].sort((a, b) => b.extracted_at.localeCompare(a.extracted_at))[0];
+          if (!terms) continue;
+          for (const [when, label] of [
+            [terms.cancel_deadline, "výpověď"],
+            [terms.end_date, "konec"],
+            [terms.fixation_end, "konec fixace"],
+          ] as Array<[string | null, string]>) {
+            if (!when || !withinDays(when, now, 60)) continue;
+            dates.push({ when, text: `${row.title} · ${label}`, target: "smlouvy" });
+            if (!next || when < next.when) next = { when, title: row.title };
+          }
+        }
+        setNextContract(next ? `${next.title} · ${formatYmd(next.when)}` : null);
+        setDeadlines([...dates, ...investmentDeadlines(state, now)].sort((a, b) => a.when.localeCompare(b.when)));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, signedIn, state, now]);
+
+  const spent = spentInMonth(state);
+  const left = Math.round(state.settings.living_budget - spent);
+  const queue = unassignedPayments(state.transactions).length;
+  const investments = buildInvestments(state.transactions, now);
+  const reserve = state.settings.reserve_current;
+  const target = state.settings.reserve_target;
+  const reserveRatio = target > 0 ? Math.max(0, Math.min(1, reserve / target)) : 0;
+
+  return (
+    <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
+      <header className="mb-5">
+        <p className="text-[13px] font-medium text-[#8e8e93]">Můj život</p>
+        <h1 className="mt-1 text-[34px] leading-none font-bold tracking-[-0.03em]">Přehled</h1>
+      </header>
+
+      <button type="button" onClick={() => onOpen("penize")} className="surface mb-3 w-full px-4 py-4 text-left">
+        <p className="text-[13px] font-medium text-[#8e8e93]">Peníze tento měsíc</p>
+        <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{formatKc(left)}</p>
+        <p className="mt-1 text-[14px] text-[#3a3a3c]">zbývá z {formatKc(state.settings.living_budget)} · utraceno {formatKc(spent)}</p>
+        <span
+          role="link"
+          className="mt-3 inline-flex text-[15px] font-semibold text-[#007AFF]"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen("priradit");
+          }}
+        >
+          {queue} k zařazení
+        </span>
+      </button>
+
+      <button type="button" onClick={() => onOpen("investice")} className="surface mb-3 w-full px-4 py-4 text-left">
+        <p className="text-[13px] font-medium text-[#8e8e93]">Investice</p>
+        <div className="mt-2 space-y-1">
+          {investments.buckets.map((bucket) => (
+            <p key={bucket.id} className="flex justify-between text-[15px]">
+              <span>{bucket.label}</span>
+              <span className="font-semibold tabular-nums">
+                {moneyList(bucket.thisMonth)} · letos {moneyList(bucket.yearToDate)}
+              </span>
+            </p>
+          ))}
+        </div>
+      </button>
+
+      <button type="button" onClick={() => onOpen("smlouvy")} className="surface mb-3 w-full px-4 py-4 text-left">
+        <p className="text-[13px] font-medium text-[#8e8e93]">Smlouvy</p>
+        <p className="mt-1 text-[17px] font-semibold">{contractCount === 1 ? "1 smlouva" : `${contractCount} smluv`}</p>
+        <p className="mt-1 text-[14px] text-[#3a3a3c]">
+          {nextContract ? `Další termín: ${nextContract}` : "Žádný blízký termín"}
+          {waiting > 0 ? ` · ${waiting} čeká na zpracování` : ""}
+        </p>
+      </button>
+
+      <button type="button" onClick={() => onOpen("nastaveni")} className="surface mb-3 w-full px-4 py-4 text-left">
+        <p className="text-[13px] font-medium text-[#8e8e93]">Rezerva</p>
+        <p className="mt-1 text-[17px] font-semibold tabular-nums">
+          {formatKc(reserve)} z {formatKc(target)}
+        </p>
+        <span className="mt-3 block h-2 overflow-hidden rounded-full bg-[#e5e5ea]">
+          <span className="block h-full rounded-full bg-[#34C759]" style={{ width: `${reserveRatio * 100}%` }} />
+        </span>
+      </button>
+
+      <section className="surface px-4 py-4">
+        <h2 className="text-[17px] font-semibold">Blíží se</h2>
+        {deadlines.length === 0 ? (
+          <p className="mt-2 text-[14px] text-[#8e8e93]">V příštích 60 dnech nic.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-black/[0.04]">
+            {deadlines.map((item) => (
+              <li key={`${item.when}-${item.text}`}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 py-2 text-left" onClick={() => onOpen(item.target)}>
+                  <span className="text-[15px]">{item.text}</span>
+                  <span className="shrink-0 text-[14px] font-semibold text-[#8e8e93]">{formatYmd(item.when)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function investmentDeadlines(state: AppState, now: Date): Deadline[] {
+  return buildInvestments(state.transactions, now)
+    .buckets.flatMap((bucket) => bucket.purchases)
+    .filter((purchase) => purchase.freeAt && withinDays(purchase.freeAt, now, 60))
+    .map((purchase) => ({
+      when: purchase.freeAt!,
+      text: `${purchase.merchant} · bez daně`,
+      target: "investice" as const,
+    }));
+}
+
+function withinDays(ymd: string, now: Date, days: number): boolean {
+  const [year, month, day] = ymd.slice(0, 10).split("-").map(Number);
+  const target = Date.UTC(year, month - 1, day);
+  const start = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((target - start) / 86_400_000);
+  return diff >= 0 && diff <= days;
+}
+
+function moneyList(totals: Array<{ currency: string; amount: number }>): string {
+  if (!totals.length) return "0 Kč";
+  return totals.map((item) => (item.currency === "CZK" ? formatKc(item.amount) : `${item.amount} ${item.currency}`)).join(", ");
+}
+
+function formatYmd(ymd: string): string {
+  const [, month, day] = ymd.slice(0, 10).split("-");
+  return `${Number(day)}. ${Number(month)}.`;
+}

@@ -1,7 +1,7 @@
 {
-  "name": "Moje finance",
-  "short_name": "Finance",
-  "description": "měsíční plán a výdaje",
+  "name": "Můj život",
+  "short_name": "Můj život",
+  "description": "peníze, investice a smlouvy",
   "lang": "cs",
   "start_url": "/moje-finance/",
   "scope": "/moje-finance/",

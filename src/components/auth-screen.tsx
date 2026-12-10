@@ -80,7 +80,7 @@ export function AuthScreen({ onLocal, notice }: { onLocal: () => void; notice?: 
       <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col justify-center bg-[#f2f2f7] px-5 py-10">
         {mode === "sent" ? (
           <div className="surface px-5 py-6" role="status">
-            <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em]">Moje finance</h1>
+            <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em]">Můj život</h1>
             <p className="mt-4 text-[15px] leading-6 text-[#1c1c1e]">Poslali jsme ti e-mail s odkazem</p>
             <button
               type="button"
@@ -95,7 +95,7 @@ export function AuthScreen({ onLocal, notice }: { onLocal: () => void; notice?: 
           </div>
         ) : mode === "forgot" ? (
           <form onSubmit={sendReset} className="surface px-5 py-6" autoComplete="on">
-            <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em]">Moje finance</h1>
+            <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em]">Můj život</h1>
             <p className="mt-4 text-[15px] leading-6 text-[#3a3a3c]">
               Pošleme ti e-mail s odkazem pro nové heslo.
             </p>
@@ -138,8 +138,8 @@ export function AuthScreen({ onLocal, notice }: { onLocal: () => void; notice?: 
           </form>
         ) : (
           <form onSubmit={submit} className="surface px-5 py-6" autoComplete="on">
-            <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em]">Moje finance</h1>
-            <p className="mt-2 text-[14px] text-[#8e8e93]">měsíční plán a výdaje</p>
+            <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em]">Můj život</h1>
+            <p className="mt-2 text-[14px] text-[#8e8e93]">peníze, investice a smlouvy</p>
             <p className="mt-4 text-[15px] leading-6 text-[#3a3a3c]">
               Stejný e-mail a heslo jako v docházce. Platby pak patří jen tvému účtu.
             </p>

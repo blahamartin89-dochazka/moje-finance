@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Moje finance",
-  description: "měsíční plán a výdaje",
-  applicationName: "Moje finance",
+  title: "Můj život",
+  description: "peníze, investice a smlouvy",
+  applicationName: "Můj život",
   manifest: "/moje-finance/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "Moje finance",
+    title: "Můj život",
     statusBarStyle: "default",
   },
   formatDetection: { telephone: false },

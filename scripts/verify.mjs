@@ -26,6 +26,8 @@ page.on("console", (msg) => {
 
 await page.goto(base, { waitUntil: "networkidle0" });
 await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+await page.click("text/Platby");
+await page.click("text/Měsíc");
 await page.waitForSelector("text/Listopad");
 await page.waitForSelector('[data-testid="unassigned-banner"]');
 
@@ -60,10 +62,11 @@ if (!invest.includes("14")) throw new Error(`invest: ${invest}`);
 await page.screenshot({ path: `${out}/vyplata.png` });
 
 await page.click("text/Nastavení");
-await page.waitForSelector("text/Moje finance");
-await page.waitForSelector("text/měsíční plán a výdaje");
+await page.waitForSelector("text/Můj život");
+await page.waitForSelector("text/peníze, investice a smlouvy");
 
-await page.click("text/Přehled");
+await page.click("text/Platby");
+await page.click("text/Měsíc");
 await page.click('[aria-label="Předchozí měsíc"]');
 await page.waitForFunction(() => !document.body.textContent.includes("H&M Hradec"));
 await page.click('[aria-label="Další měsíc"]');
