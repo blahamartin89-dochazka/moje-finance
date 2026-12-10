@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatKc } from "@/lib/format";
+import { formatKc, formatMoney } from "@/lib/format";
 import { buildInvestments, latestHolding, type HoldingSnapshot } from "@/lib/investments";
-import { spentInMonth, unassignedPayments } from "@/lib/select";
+import { foreignSpending, spentInMonth, unassignedPayments } from "@/lib/select";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -91,6 +91,7 @@ export function HomeScreen({
   }, [active, signedIn, state, now]);
 
   const spent = spentInMonth(state);
+  const foreign = foreignSpending(state);
   const left = Math.round(state.settings.living_budget - spent);
   const queue = unassignedPayments(state.transactions).length;
   const investments = buildInvestments(state.transactions, now);
@@ -112,6 +113,11 @@ export function HomeScreen({
         <p className="text-[13px] font-medium text-[#8e8e93]">Peníze tento měsíc</p>
         <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{formatKc(left)}</p>
         <p className="mt-1 text-[14px] text-[#3a3a3c]">zbývá z {formatKc(state.settings.living_budget)} · utraceno {formatKc(spent)}</p>
+        {foreign.length > 0 && (
+          <p className="mt-1 text-[13px] leading-5 text-[#8e8e93]">
+            Mimo součet v Kč: {foreign.map((item) => formatMoney(item.amount, item.currency)).join(", ")}
+          </p>
+        )}
         <span
           role="link"
           className="mt-3 inline-flex text-[15px] font-semibold text-[#007AFF]"

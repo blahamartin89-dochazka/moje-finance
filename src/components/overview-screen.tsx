@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, ChevronRight as Chevron } from "lucide-react";
 import { BudgetRing } from "./budget-ring";
 import { CategoryMark } from "./category-mark";
-import { formatKc, formatListDate, monthHeading, queueLabel, shortPlace } from "@/lib/format";
-import { categoryTotals, recentPayments, spentInMonth, unassignedPayments } from "@/lib/select";
+import { formatKc, formatListDate, formatMoney, monthHeading, queueLabel, shortPlace } from "@/lib/format";
+import { categoryTotals, foreignSpending, recentPayments, spentInMonth, unassignedPayments } from "@/lib/select";
 import type { AppState, Transaction } from "@/lib/types";
 
 export function OverviewScreen({
@@ -24,6 +24,7 @@ export function OverviewScreen({
   const remaining = Math.round(budget - spent);
   const queue = unassignedPayments(state.transactions);
   const recent = recentPayments(state);
+  const foreign = foreignSpending(state);
 
   return (
     <div className="px-5 pt-[max(12px,env(safe-area-inset-top))] pb-6">
@@ -74,12 +75,19 @@ export function OverviewScreen({
           ) : (
             <p className="mt-1.5 text-[14px] text-[#8e8e93]">z {formatKc(budget)} na život</p>
           )}
+          {foreign.length > 0 && (
+            <p className="mt-1.5 text-[13px] leading-5 text-[#8e8e93]">
+              Mimo součet v Kč: {foreign.map((item) => formatMoney(item.amount, item.currency)).join(", ")}
+            </p>
+          )}
         </div>
       </section>
 
       <section className="surface mt-3 overflow-hidden">
         {totals.length === 0 ? (
-          <p className="px-4 py-6 text-[15px] text-[#8e8e93]">V tomhle měsíci zatím žádné výdaje.</p>
+          <p className="px-4 py-6 text-[15px] text-[#8e8e93]">
+            {foreign.length > 0 ? "V tomhle měsíci zatím žádné výdaje v Kč." : "V tomhle měsíci zatím žádné výdaje."}
+          </p>
         ) : (
           totals.map(({ category, total }) => (
             <div key={category.id} className="flex items-center gap-3 border-b border-black/[0.04] px-4 py-2.5 last:border-b-0">
@@ -135,7 +143,7 @@ function PaymentRow({
         </span>
         <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">{meta}</span>
       </span>
-      <span className="text-[16px] font-semibold tabular-nums text-[#1c1c1e]">{formatKc(payment.amount)}</span>
+      <span className="text-[16px] font-semibold tabular-nums text-[#1c1c1e]">{formatMoney(payment.amount, payment.currency)}</span>
     </button>
   );
 }

@@ -7,7 +7,7 @@ import { queueLabel, shortPlace } from "./format";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
-import { categoryTotals, recentPayments, unassignedPayments } from "./select";
+import { categoryTotals, foreignSpending, recentPayments, unassignedPayments } from "./select";
 import { mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
@@ -80,6 +80,15 @@ describe("sample month", () => {
       amount: 300,
       card_last4: "2598",
     });
+  });
+
+  it("leaves a zloty payment out of the crown total", () => {
+    const state = createDemoState(NOW);
+    const sample = state.transactions.find((row) => row.category === "nakupy");
+    if (!sample) throw new Error("missing sample");
+    state.transactions.push({ ...sample, id: "pln", amount: 45, currency: "PLN", merchant: "Sklep" });
+    expect(categoryTotals(state).find((item) => item.category.id === "nakupy")?.total).toBe(4280);
+    expect(foreignSpending(state)).toEqual([{ currency: "PLN", amount: 45 }]);
   });
 });
 

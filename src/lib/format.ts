@@ -106,6 +106,19 @@ export function formatKc(value: number, withUnit = true): string {
   return withUnit ? `${formatted}\u00a0Kč` : formatted;
 }
 
+/** Crowns stay in Kč. Any other currency keeps its own code, so zloty are never shown as koruny. */
+export function formatMoney(amount: number, currency: string | null | undefined): string {
+  const code = (currency || "CZK").toUpperCase();
+  if (code === "CZK") return formatKc(amount);
+  const formatted = new Intl.NumberFormat("cs-CZ", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+    .format(amount)
+    .replace(/[\u00a0\u202f]/g, "\u00a0");
+  return `${formatted}\u00a0${code}`;
+}
+
 export function parseMoney(raw: string): number | null {
   const t = raw.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
   if (t === "" || t === ".") return 0;

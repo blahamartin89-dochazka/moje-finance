@@ -5,6 +5,8 @@ export type ParsedAmount = {
   amount: number;
   currency: string;
   direction: "in" | "out";
+  /** Original amount text when it contained a currency we could not fully read. */
+  raw?: string;
 };
 
 export type ApplePayRow = {
@@ -28,14 +30,17 @@ export type ApplePayRow = {
   updated_at: string;
 };
 
-const CURRENCIES: Array<[RegExp, string]> = [
-  [/kč|kc\b|czk|korun(?:a|y)?/i, "CZK"],
+const NAMED_CURRENCIES: Array<[RegExp, string]> = [
+  [/kč|kc\b|czk\b|korun(?:a|y)?/i, "CZK"],
   [/€|eur\b/i, "EUR"],
   [/\$|usd\b/i, "USD"],
   [/£|gbp\b/i, "GBP"],
+  [/zł|\bzl\b|\bpln\b/i, "PLN"],
+  [/\bft\b|\bhuf\b/i, "HUF"],
+  [/\bchf\b/i, "CHF"],
 ];
 
-/** Wallet amounts arrive as text: "1 234,50 Kč", "-12.30 EUR", nbsp, or a bare number. */
+/** Wallet amounts arrive as text: "1 234,50 Kč", "45,00 zł", "-12.30 EUR", or a bare number. */
 export function parseApplePayAmount(raw: unknown): ParsedAmount | null {
   if (typeof raw === "number") {
     if (!Number.isFinite(raw) || raw === 0) return null;
@@ -46,28 +51,52 @@ export function parseApplePayAmount(raw: unknown): ParsedAmount | null {
     };
   }
   if (typeof raw !== "string") return null;
-  let text = raw
+  const original = raw
     .normalize("NFKC")
     .replace(/[\u00a0\u202f\u2007\u2009]/g, " ")
     .replace(/[−–—]/g, "-")
     .trim();
-  if (!text) return null;
+  if (!original) return null;
 
-  let currency = "CZK";
-  for (const [pattern, code] of CURRENCIES) {
+  let text = original;
+  let currency: string | null = null;
+  for (const [pattern, code] of NAMED_CURRENCIES) {
     if (pattern.test(text)) {
       currency = code;
       text = text.replace(pattern, " ");
       break;
     }
   }
-  text = text.replace(/\s+/g, " ").trim();
+
+  const nordic = text.match(/\b(sek|nok|dkk)\b/i);
+  if (nordic && !currency) {
+    currency = nordic[1].toUpperCase();
+    text = text.replace(/\b(sek|nok|dkk)\b/gi, " ").replace(/\bkr\.?\b/gi, " ");
+  }
+
+  const generic = text.match(/\b[a-z]{3}\b/i);
+  if (generic && !currency) {
+    currency = generic[0].toUpperCase();
+    text = text.replace(new RegExp(`\\b${generic[0]}\\b`, "gi"), " ");
+  }
+
+  const leftover = /\p{L}/u.test(text);
+  text = text.replace(/[^\d.,+\-\s]/g, " ").replace(/\s+/g, " ").trim();
   const negative = text.startsWith("-");
   text = text.replace(/^[+-]/, "").replace(/ /g, "");
   if (!/^[\d.,]+$/.test(text)) return null;
   const value = parseFlexibleNumber(text);
   if (value == null || value <= 0) return null;
-  return { amount: roundMoney(value), currency, direction: negative ? "in" : "out" };
+
+  const hadLetters = /\p{L}/u.test(original);
+  const code = currency ?? (hadLetters ? "XXX" : "CZK");
+  const unknown = leftover || (hadLetters && !currency);
+  return {
+    amount: roundMoney(value),
+    currency: code,
+    direction: negative ? "in" : "out",
+    ...(unknown ? { raw: original } : {}),
+  };
 }
 
 export function parseCardLabel(raw: unknown): { card_last4: string | null; account: string | null } {
@@ -124,7 +153,7 @@ export function applePayTransaction(body: ApplePayBody, id: string, now = new Da
     account: card.account,
     direction: money.direction,
     category: null,
-    note: "Apple Pay",
+    note: money.raw ? `Apple Pay · ${money.raw}` : "Apple Pay",
     source: "apple_pay",
     external_id: [
       "apple_pay",

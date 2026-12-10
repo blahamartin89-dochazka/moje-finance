@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyImport } from "../import-transaction";
 import type { Transaction } from "../types";
+import { formatMoney } from "../format";
 import {
   applePayTransaction,
   isApplePayCsobPair,
@@ -36,6 +37,25 @@ describe("parseApplePayAmount", () => {
     expect(parseApplePayAmount("1.234,50 CZK")?.amount).toBe(1234.5);
     expect(parseApplePayAmount("1,234.50 USD")?.amount).toBe(1234.5);
     expect(parseApplePayAmount("$12.30")?.currency).toBe("USD");
+  });
+
+  it("reads zloty, forint, francs and an unknown code", () => {
+    expect(parseApplePayAmount("45,00 zł")).toEqual({ amount: 45, currency: "PLN", direction: "out" });
+    expect(parseApplePayAmount("-12,30 PLN")).toEqual({ amount: 12.3, currency: "PLN", direction: "in" });
+    expect(parseApplePayAmount("1 234,50 Kč")).toEqual({ amount: 1234.5, currency: "CZK", direction: "out" });
+    expect(parseApplePayAmount("3 500 Ft")).toEqual({ amount: 3500, currency: "HUF", direction: "out" });
+    expect(parseApplePayAmount("9,90 CHF")).toEqual({ amount: 9.9, currency: "CHF", direction: "out" });
+    expect(parseApplePayAmount("12.00 XYZ")).toEqual({ amount: 12, currency: "XYZ", direction: "out" });
+    expect(formatMoney(45, "PLN")).toBe("45,00\u00a0PLN");
+  });
+
+  it("keeps a payment when the currency text is unknown", () => {
+    expect(parseApplePayAmount("45,00 zlotych")).toMatchObject({ amount: 45, currency: "XXX", direction: "out" });
+    const row = applePayTransaction({ amount: "45,00 zlotych", merchant: "Sklep", card: "Trading 212" }, "id", NOW);
+    expect(row?.currency).toBe("XXX");
+    expect(row?.note).toBe("Apple Pay · 45,00 zlotych");
+    expect(parseApplePayAmount("100 kr")).toMatchObject({ currency: "XXX" });
+    expect(parseApplePayAmount("100 kr SEK")).toEqual({ amount: 100, currency: "SEK", direction: "out" });
   });
 
   it("rejects an empty amount", () => {

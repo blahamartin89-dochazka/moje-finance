@@ -19,7 +19,7 @@ export function unassignedPayments(transactions: Transaction[]): Transaction[] {
 export function categoryTotals(state: AppState): { category: Category; total: number }[] {
   const sums = new Map<string, number>();
   for (const row of spendingRows(state.transactions)) {
-    if (!row.category || row.category === "prevod" || monthKeyOf(row.booked_at) !== state.month) continue;
+    if (!isCzk(row) || !row.category || row.category === "prevod" || monthKeyOf(row.booked_at) !== state.month) continue;
     sums.set(row.category, (sums.get(row.category) ?? 0) + row.amount);
   }
   return state.settings.categories
@@ -30,6 +30,27 @@ export function categoryTotals(state: AppState): { category: Category; total: nu
 
 export function spentInMonth(state: AppState): number {
   return categoryTotals(state).reduce((sum, item) => sum + item.total, 0);
+}
+
+/** Outgoing payments in another currency this month. They stay out of the crown totals. */
+export function foreignSpending(state: AppState): Array<{ currency: string; amount: number }> {
+  const sums = new Map<string, number>();
+  for (const row of spendingRows(state.transactions)) {
+    const code = currencyOf(row);
+    if (code === "CZK" || monthKeyOf(row.booked_at) !== state.month) continue;
+    sums.set(code, (sums.get(code) ?? 0) + row.amount);
+  }
+  return [...sums.entries()]
+    .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }))
+    .sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
+function isCzk(row: Transaction): boolean {
+  return currencyOf(row) === "CZK";
+}
+
+function currencyOf(row: Transaction): string {
+  return (row.currency || "CZK").toUpperCase();
 }
 
 export function recentPayments(state: AppState): Transaction[] {

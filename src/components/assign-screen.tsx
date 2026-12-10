@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { SampleBadge } from "./overview-screen";
-import { formatAssignWhen, formatKc, parseMoney, shortPlace } from "@/lib/format";
+import { formatAssignWhen, formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import { unassignedPayments } from "@/lib/select";
 import type { AppState, Category, Transaction } from "@/lib/types";
 
@@ -155,7 +155,7 @@ function PaymentHero({ payment, now }: { payment: Transaction; now: Date }) {
     <section className="surface px-5 py-6 text-center">
       <p className="text-[15px] font-semibold text-[#007AFF]">Nová platba</p>
       <p data-testid="assign-amount" className="mt-2 text-[44px] leading-none font-bold tracking-[-0.035em] text-[#1c1c1e]">
-        {formatKc(payment.amount)}
+        {formatMoney(payment.amount, payment.currency)}
       </p>
       <p className="mt-3 text-[15px] text-[#8e8e93]">
         {who} · {via} · {formatAssignWhen(payment.booked_at, now)}
@@ -258,7 +258,7 @@ function SplitPayment({
         Zpět
       </button>
       <section className="surface px-5 py-5 text-center">
-        <p className="text-[15px] font-semibold text-[#007AFF]">Rozdělit {formatKc(payment.amount)}</p>
+        <p className="text-[15px] font-semibold text-[#007AFF]">Rozdělit {formatMoney(payment.amount, payment.currency)}</p>
         {step === 1 ? (
           <>
             <input
@@ -269,11 +269,11 @@ function SplitPayment({
               className="mt-2 w-full bg-transparent text-center text-[40px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e] outline-none"
             />
             <p className="mt-2 text-[15px] text-[#8e8e93]">
-              {valid ? `zbytek ${formatKc(rest)}` : "Obě části musí být aspoň 1 Kč."}
+              {valid ? `zbytek ${formatMoney(rest, payment.currency)}` : "Obě části musí být aspoň 1."}
             </p>
           </>
         ) : (
-          <p className="mt-2 text-[28px] font-bold tracking-tight text-[#1c1c1e]">zbytek {formatKc(rest)}</p>
+          <p className="mt-2 text-[28px] font-bold tracking-tight text-[#1c1c1e]">zbytek {formatMoney(rest, payment.currency)}</p>
         )}
       </section>
       <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">
