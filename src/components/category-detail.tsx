@@ -5,8 +5,8 @@ import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
 import { NewCategorySheet } from "./new-category-sheet";
 import { Button } from "./ui/button";
-import { CATEGORY_COLORS } from "@/lib/categories";
-import { formatKc, formatListDate, formatMoney, monthKeyOf } from "@/lib/format";
+import { childCategories, CATEGORY_COLORS, offeredCategories, asksForSubcategory } from "@/lib/categories";
+import { formatKc, formatListDate, formatMoney, monthKeyOf, shortPlace } from "@/lib/format";
 import { categoryReport, isRefund } from "@/lib/select";
 import type { AppState, Category, CategoryIcon } from "@/lib/types";
 
@@ -19,6 +19,7 @@ export function CategoryDetail({
   onHidden,
   onCreate,
   onOpenPayment,
+  onMove,
 }: {
   state: AppState;
   category: Category;
@@ -28,9 +29,13 @@ export function CategoryDetail({
   onHidden: (id: string, hidden: boolean) => void;
   onCreate: (category: Category) => void;
   onOpenPayment: (id: string) => void;
+  onMove: (ids: string[], categoryId: string, created?: Category) => void;
 }) {
   const [focus, setFocus] = useState<string | null>(null);
   const [addingChild, setAddingChild] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [movingIds, setMovingIds] = useState<string[] | null>(null);
   const report = categoryReport(state, category.id, state.month);
   const children = state.settings.categories.filter((item) => item.parent_id === category.id);
   const [confirmHide, setConfirmHide] = useState(false);
@@ -75,20 +80,47 @@ export function CategoryDetail({
           ))}
         </div>
       )}
-      <h2 className="mt-4 mb-1.5 px-1 text-[15px] text-[#8e8e93]">{focus ? "Platby v podkategorii" : "Platby"}</h2>
+      <div className="mt-4 mb-1.5 flex items-center justify-between px-1">
+        <h2 className="text-[15px] text-[#8e8e93]">{focus ? "Platby v podkategorii" : "Platby"}</h2>
+        {shown.length > 0 && (
+          <button
+            type="button"
+            className="min-h-11 px-2 text-[15px] font-semibold text-[#007AFF]"
+            onClick={() => {
+              setSelecting((on) => !on);
+              setSelected([]);
+            }}
+          >
+            {selecting ? "Zrušit" : "Vybrat"}
+          </button>
+        )}
+      </div>
       <div className="surface overflow-hidden">
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-[15px] text-[#8e8e93]">Letos v téhle kategorii nic.</p>
         ) : (
           shown.map((payment) => {
             const refund = isRefund(payment, state.settings.categories);
+            const picked = selected.includes(payment.id);
             return (
               <button
                 key={payment.id}
                 type="button"
-                onClick={() => onOpenPayment(payment.id)}
-                className="press flex min-h-11 w-full items-center gap-3 border-b border-black/[0.04] px-4 py-3 text-left last:border-b-0"
+                aria-pressed={selecting ? picked : undefined}
+                onClick={() => {
+                  if (selecting) {
+                    setSelected((ids) => (ids.includes(payment.id) ? ids.filter((id) => id !== payment.id) : [...ids, payment.id]));
+                    return;
+                  }
+                  setMovingIds([payment.id]);
+                }}
+                className={`press flex min-h-11 w-full items-center gap-3 border-b border-black/[0.04] px-4 py-3 text-left last:border-b-0 ${picked ? "bg-[#e8f1ff]" : ""}`}
               >
+                {selecting && (
+                  <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${picked ? "border-[#007AFF] bg-[#007AFF] text-white" : "border-[#c7c7cc]"}`}>
+                    {picked ? "✓" : ""}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[16px] font-semibold">{payment.merchant || "Platba"}</span>
                   <span className="text-[13px] text-[#8e8e93]">
@@ -104,6 +136,15 @@ export function CategoryDetail({
           })
         )}
       </div>
+      {selecting && selected.length > 0 && (
+        <button
+          type="button"
+          className="press mt-3 flex h-11 w-full items-center justify-center rounded-full bg-[#007AFF] text-[16px] font-semibold text-white"
+          onClick={() => setMovingIds(selected)}
+        >
+          Přesunout {selected.length}
+        </button>
+      )}
       <CategoryEditor key={target.id} category={target} onRename={onRename} />
       {!category.parent_id && category.id !== "prevod" && (
         <button type="button" className="mt-3 min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={() => setAddingChild(true)}>
@@ -137,6 +178,152 @@ export function CategoryDetail({
         <Button type="button" variant="secondary" className="mt-3 w-full" onClick={() => setConfirmHide(true)}>
           {target.hidden ? "Zobrazit znovu" : focus ? "Skrýt podkategorii" : "Skrýt kategorii"}
         </Button>
+      )}
+      {movingIds && (
+        <MoveSheet
+          state={state}
+          root={category.parent_id ? state.settings.categories.find((item) => item.id === category.parent_id) ?? category : category}
+          ids={movingIds}
+          onClose={() => setMovingIds(null)}
+          onMove={(categoryId, created) => {
+            onMove(movingIds, categoryId, created);
+            setMovingIds(null);
+            setSelecting(false);
+            setSelected([]);
+          }}
+          onEdit={
+            movingIds.length === 1
+              ? () => {
+                  const id = movingIds[0];
+                  setMovingIds(null);
+                  if (id) onOpenPayment(id);
+                }
+              : undefined
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+function MoveSheet({
+  state,
+  root,
+  ids,
+  onClose,
+  onMove,
+  onEdit,
+}: {
+  state: AppState;
+  root: Category;
+  ids: string[];
+  onClose: () => void;
+  onMove: (categoryId: string, created?: Category) => void;
+  onEdit?: () => void;
+}) {
+  const [mode, setMode] = useState<"family" | "other">("family");
+  const [otherParent, setOtherParent] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const payments = state.transactions.filter((row) => ids.includes(row.id));
+  const parentId = mode === "other" ? otherParent : root.id;
+  const parent = parentId ? state.settings.categories.find((item) => item.id === parentId) ?? root : root;
+  const kids = parentId && parent.id !== "prevod" ? childCategories(state.settings.categories, parent.id) : [];
+  const currentIds = new Set(payments.map((row) => row.category));
+  const single = currentIds.size === 1 ? [...currentIds][0] : null;
+  const title =
+    payments.length === 1
+      ? shortPlace(payments[0]?.merchant) || "Platba"
+      : `${payments.length} ${payments.length < 5 ? "platby" : "plateb"}`;
+  const createParent = mode === "other" ? (otherParent ? parent : null) : root.id === "prevod" ? null : root;
+
+  return (
+    <div className="fixed inset-0 z-50">
+      <button type="button" aria-label="Zavřít" className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="absolute inset-x-0 bottom-0 mx-auto max-h-[85dvh] w-full max-w-[430px] overflow-y-auto rounded-t-[28px] bg-white px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[#e5e5ea]" />
+        <h2 className="text-[20px] font-bold tracking-tight">{title}</h2>
+        <p className="mt-1 text-[14px] text-[#8e8e93]">{mode === "other" && !otherParent ? "Jiná kategorie" : parent.label}</p>
+        <div className="mt-4 space-y-2">
+          {mode === "other" && !otherParent
+            ? offeredCategories(state.settings.categories).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (asksForSubcategory(state.settings.categories, item.id)) {
+                      setOtherParent(item.id);
+                      return;
+                    }
+                    onMove(item.id);
+                  }}
+                  className="press flex min-h-11 w-full items-center gap-3 rounded-2xl bg-[#f6f6f8] px-3 text-left text-[16px] font-semibold"
+                >
+                  <CategoryMark category={item} size={32} />
+                  {item.label}
+                </button>
+              ))
+            : (
+              <>
+                {kids.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onMove(item.id)}
+                    className={`press flex min-h-[52px] w-full items-center rounded-2xl px-4 text-left text-[17px] font-semibold ${single === item.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onMove(parent.id)}
+                  className={`press flex min-h-[52px] w-full items-center rounded-2xl px-4 text-left text-[17px] font-semibold ${single === parent.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
+                >
+                  Bez podkategorie
+                </button>
+                {createParent && (
+                  <button type="button" onClick={() => setCreating(true)} className="press flex min-h-[52px] w-full items-center rounded-2xl bg-[#f6f6f8] px-4 text-left text-[17px] font-semibold text-[#007AFF]">
+                    + Nová podkategorie
+                  </button>
+                )}
+              </>
+            )}
+        </div>
+        <div className="mt-3">
+          {mode === "family" ? (
+            <>
+              <button type="button" className="flex min-h-11 w-full items-center text-[15px] font-semibold text-[#007AFF]" onClick={() => setMode("other")}>
+                Jiná kategorie…
+              </button>
+              {onEdit && (
+                <button type="button" className="flex min-h-11 w-full items-center text-[15px] font-semibold text-[#8e8e93]" onClick={onEdit}>
+                  Upravit platbu…
+                </button>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              className="flex min-h-11 w-full items-center text-[15px] font-semibold text-[#007AFF]"
+              onClick={() => (otherParent ? setOtherParent(null) : setMode("family"))}
+            >
+              Zpět
+            </button>
+          )}
+          <button type="button" className="flex min-h-11 w-full items-center text-[15px] font-semibold text-[#8e8e93]" onClick={onClose}>
+            Zavřít
+          </button>
+        </div>
+      </div>
+      {creating && createParent && (
+        <div className="fixed inset-y-0 left-1/2 z-[60] w-full max-w-[430px] -translate-x-1/2">
+          <NewCategorySheet
+            existing={state.settings.categories}
+            parent={createParent}
+            onClose={() => setCreating(false)}
+            onSave={(created) => onMove(created.id, created)}
+          />
+        </div>
       )}
     </div>
   );

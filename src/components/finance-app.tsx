@@ -16,6 +16,7 @@ import { PaycheckScreen, SettingsPanel } from "./paycheck-screen";
 import { PaymentSheet } from "./payment-sheet";
 import {
   addCategory,
+  assignCategories,
   addCash,
   assignCategory,
   deleteTransaction,
@@ -484,6 +485,10 @@ export function FinanceApp() {
             onHidden={(id, hidden) => commit(setCategoryHidden(state, id, hidden, now))}
             onCreate={(created) => commit(addCategory(state, created, now))}
             onOpenPayment={setEditingId}
+            onMove={(ids, categoryId, created) => {
+              const base = created ? addCategory(state, created, now) : state;
+              commit(assignCategories(base, ids, categoryId, now));
+            }}
           />
         )}
 

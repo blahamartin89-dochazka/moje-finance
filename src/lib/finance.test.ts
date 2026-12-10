@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { addCash, assignCategory, importEmail, splitTransaction } from "./actions";
+import { addCash, assignCategories, assignCategory, importEmail, splitTransaction } from "./actions";
 import { allocatePaycheck } from "./allocate";
 import { queueLabel, shortPlace } from "./format";
 import { MORE_ROWS, TABS } from "./places";
@@ -9,7 +9,7 @@ import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
 import { categoryBrowse, categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
-import { ICON_GROUPS, asksForSubcategory } from "./categories";
+import { ICON_GROUPS, asksForSubcategory, subcategoryStepFor } from "./categories";
 import { mergeCategoryLists, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
@@ -301,6 +301,19 @@ describe("subcategories", () => {
     expect(asksForSubcategory(categories, "restaurace")).toBe(false);
     expect(asksForSubcategory(categories, "domov")).toBe(false);
     expect(asksForSubcategory(categories, "prevod")).toBe(false);
+    expect(subcategoryStepFor(categories, "nafta")).toBe("auto");
+    expect(subcategoryStepFor(categories, "auto")).toBe("auto");
+    expect(subcategoryStepFor(categories, "restaurace")).toBeNull();
+    expect(subcategoryStepFor(categories, "prevod")).toBeNull();
+    expect(subcategoryStepFor(categories, "vklad")).toBeNull();
+  });
+
+  it("moves several payments onto one subcategory", () => {
+    const state = createDemoState(NOW);
+    const ids = state.transactions.slice(0, 2).map((row) => row.id);
+    const next = assignCategories(state, ids, "domov", NOW);
+    expect(next.transactions.filter((row) => ids.includes(row.id)).every((row) => row.category === "domov")).toBe(true);
+    expect(next.dirtyIds).toEqual(expect.arrayContaining(ids));
   });
 
   it("lists empty categories and keeps hidden ones out of the visible list", () => {

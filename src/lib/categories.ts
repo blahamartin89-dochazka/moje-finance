@@ -153,6 +153,13 @@ export function asksForSubcategory(categories: Category[], categoryId: string): 
   return childCategories(categories, categoryId).length > 0;
 }
 
+/** Parent id to show first when a payment already belongs to a category with visible children. */
+export function subcategoryStepFor(categories: Category[], categoryId: string | null | undefined): string | null {
+  const root = categoryRoot(categories, categoryId);
+  if (!root || !asksForSubcategory(categories, root)) return null;
+  return root;
+}
+
 export function categoryRoot(categories: Category[], id: string | null | undefined): string | null {
   if (!id) return null;
   const category = categories.find((item) => item.id === id);

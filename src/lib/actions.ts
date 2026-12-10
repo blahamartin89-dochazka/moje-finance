@@ -14,12 +14,18 @@ function dirty(state: AppState, ids: string[]): string[] {
 }
 
 export function assignCategory(state: AppState, id: string, categoryId: string, now = new Date()): AppState {
+  return assignCategories(state, [id], categoryId, now);
+}
+
+export function assignCategories(state: AppState, ids: string[], categoryId: string, now = new Date()): AppState {
+  const chosen = new Set(ids);
+  if (chosen.size === 0) return state;
   return {
     ...state,
     demo: false,
-    dirtyIds: dirty(state, [id]),
+    dirtyIds: dirty(state, ids),
     transactions: state.transactions.map((row) =>
-      row.id === id ? touch(row, { category: categoryId }, now) : row,
+      chosen.has(row.id) ? touch(row, { category: categoryId }, now) : row,
     ),
   };
 }

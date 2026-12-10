@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { NewCategorySheet } from "./new-category-sheet";
-import { asksForSubcategory, childCategories, offeredCategories } from "@/lib/categories";
+import { asksForSubcategory, childCategories, offeredCategories, subcategoryStepFor } from "@/lib/categories";
 import { formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import type { Category, Transaction } from "@/lib/types";
 
@@ -42,6 +42,9 @@ export function PaymentSheet({
     setAmountText(String(Math.round(payment.amount)));
     setArmed(false);
     setError("");
+    setParentPick(subcategoryStepFor(categories, payment.category));
+    // Only when this payment opens. A later category edit must not wipe the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payment]);
 
   const amount = parseMoney(amountText);
@@ -79,11 +82,11 @@ export function PaymentSheet({
             {parentPick ? (
               <div className="grid grid-cols-2 gap-2">
                 {childCategories(categories, parentPick).map((category) => (
-                  <button key={category.id} type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold" onClick={() => { if (save({ category: category.id })) onClose(); }}>
+                  <button key={category.id} type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === category.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (save({ category: category.id })) onClose(); }}>
                     {category.label}
                   </button>
                 ))}
-                <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold" onClick={() => { if (save({ category: parentPick })) onClose(); }}>
+                <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === parentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (save({ category: parentPick })) onClose(); }}>
                   Bez podkategorie
                 </button>
                 <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
