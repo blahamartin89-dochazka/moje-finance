@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, ChevronRight as Chevron } from "lucide-react
 import { BudgetRing } from "./budget-ring";
 import { CategoryMark } from "./category-mark";
 import { formatKc, formatListDate, formatMoney, monthHeading, queueLabel, shortPlace } from "@/lib/format";
-import { categoryTotals, foreignSpending, monthActivity, spentInMonth, unassignedPayments } from "@/lib/select";
+import { categoryTotals, foreignSpending, isRefund, monthActivity, spentInMonth, unassignedPayments } from "@/lib/select";
 import type { AppState, Transaction } from "@/lib/types";
 
 export function OverviewScreen({
@@ -14,6 +14,7 @@ export function OverviewScreen({
   onOpen,
   onRefresh,
   onUnmerge,
+  onOpenCategory,
 }: {
   state: AppState;
   now: Date;
@@ -22,6 +23,7 @@ export function OverviewScreen({
   onOpen: (id: string) => void;
   onRefresh: () => void;
   onUnmerge: (id: string) => void;
+  onOpenCategory: (id: string) => void;
 }) {
   const totals = categoryTotals(state);
   const spent = spentInMonth(state);
@@ -100,11 +102,11 @@ export function OverviewScreen({
           </p>
         ) : (
           totals.map(({ category, total }) => (
-            <div key={category.id} className="flex items-center gap-3 border-b border-black/[0.04] px-4 py-2.5 last:border-b-0">
+            <button key={category.id} type="button" onClick={() => onOpenCategory(category.id)} className="flex min-h-11 w-full items-center gap-3 border-b border-black/[0.04] px-4 py-2.5 text-left last:border-b-0">
               <CategoryMark category={category} />
               <span className="flex-1 text-[17px] font-medium text-[#1c1c1e]">{category.label}</span>
               <span className="text-[17px] font-semibold tabular-nums text-[#1c1c1e]">{formatKc(total)}</span>
-            </div>
+            </button>
           ))
         )}
       </section>
@@ -166,9 +168,10 @@ function PaymentRow({
   onOpen: (id: string) => void;
 }) {
   const category = state.settings.categories.find((item) => item.id === payment.category);
+  const refund = isRefund(payment);
   const meta = [
     formatListDate(payment.booked_at, now),
-    payment.direction === "in" ? "Příjem" : (category?.label ?? "Nepřiřazeno"),
+    refund ? "vráceno" : payment.direction === "in" ? "Příjem" : (category?.label ?? "Nepřiřazeno"),
     payment.account ?? (payment.card_last4 ? `karta ${payment.card_last4}` : "Účet"),
   ].join(" · ");
   return (
@@ -184,7 +187,9 @@ function PaymentRow({
         </span>
         <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">{meta}</span>
       </span>
-      <span className="text-[16px] font-semibold tabular-nums text-[#1c1c1e]">{formatMoney(payment.amount, payment.currency)}</span>
+      <span className={`text-[16px] font-semibold tabular-nums ${refund ? "text-[#34C759]" : "text-[#1c1c1e]"}`}>
+        {refund ? `−${formatMoney(payment.amount, payment.currency)}` : formatMoney(payment.amount, payment.currency)}
+      </span>
     </button>
   );
 }

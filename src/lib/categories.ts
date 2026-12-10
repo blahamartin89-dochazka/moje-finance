@@ -16,3 +16,36 @@ export function ensureTransferCategory(categories: Category[]): Category[] {
   if (categories.some((item) => item.id === "prevod")) return categories;
   return [...categories, { ...TRANSFER_CATEGORY }];
 }
+
+export const CATEGORY_COLORS = [
+  { color: "#3478F6", tint: "#E7F0FF" },
+  { color: "#F5A524", tint: "#FFF1E0" },
+  { color: "#7B61FF", tint: "#EEF0FF" },
+  { color: "#34C759", tint: "#E5F8EE" },
+  { color: "#EC4899", tint: "#FDE8F2" },
+  { color: "#FF3B30", tint: "#FFE8E6" },
+  { color: "#AF52DE", tint: "#F6E9FF" },
+  { color: "#8E8E93", tint: "#F2F2F7" },
+] as const;
+
+export const CATEGORY_ICONS: Category["icon"][] = ["bag", "utensils", "car", "home", "user", "dots", "gift", "star", "heart", "plane"];
+
+export function offeredCategories(categories: Category[]): Category[] {
+  return categories.filter((item) => !item.hidden);
+}
+
+export function categoryId(label: string, existing: Category[]): string {
+  const base =
+    label
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "kategorie";
+  let id = base;
+  let suffix = 2;
+  const taken = new Set(existing.map((item) => item.id));
+  while (taken.has(id)) id = `${base}-${suffix++}`;
+  return id;
+}

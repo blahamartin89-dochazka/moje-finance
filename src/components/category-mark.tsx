@@ -1,4 +1,4 @@
-import { Car, Ellipsis, House, ShoppingBag, User, Utensils, type LucideIcon } from "lucide-react";
+import { Car, Ellipsis, Gift, Heart, House, Plane, ShoppingBag, Star, User, Utensils, type LucideIcon } from "lucide-react";
 import type { Category, CategoryIcon } from "@/lib/types";
 
 const ICONS: Record<CategoryIcon, LucideIcon> = {
@@ -8,6 +8,10 @@ const ICONS: Record<CategoryIcon, LucideIcon> = {
   home: House,
   user: User,
   dots: Ellipsis,
+  gift: Gift,
+  star: Star,
+  heart: Heart,
+  plane: Plane,
 };
 
 export function CategoryMark({ category, size = 36 }: { category: Category; size?: number }) {

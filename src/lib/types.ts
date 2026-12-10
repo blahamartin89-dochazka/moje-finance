@@ -1,7 +1,7 @@
 export type Direction = "in" | "out";
 export type Source = "csob_email" | "manual" | "apple_pay";
 export type Kind = "card_auth" | "account_notice" | "manual" | "apple_pay";
-export type CategoryIcon = "bag" | "utensils" | "car" | "home" | "user" | "dots";
+export type CategoryIcon = "bag" | "utensils" | "car" | "home" | "user" | "dots" | "gift" | "star" | "heart" | "plane";
 
 export type Category = {
   id: string;
@@ -9,6 +9,7 @@ export type Category = {
   icon: CategoryIcon;
   tint: string;
   color: string;
+  hidden?: boolean;
 };
 
 export type Transaction = {

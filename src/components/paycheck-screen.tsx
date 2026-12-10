@@ -147,6 +147,7 @@ export function SettingsPanel({
   onDemo,
   accountEmail,
   onLogout,
+  onOpenCategory,
 }: {
   state: AppState;
   onSettings: (patch: Partial<Settings>) => void;
@@ -155,6 +156,7 @@ export function SettingsPanel({
   onDemo?: () => void;
   accountEmail: string | null;
   onLogout: () => void;
+  onOpenCategory: (id: string) => void;
 }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -181,7 +183,13 @@ export function SettingsPanel({
         <p className="mb-2 text-[13px] font-medium text-[#8e8e93]">Kategorie</p>
         <div className="space-y-2">
           {state.settings.categories.map((category) => (
-            <CategoryName key={category.id} category={category} categories={state.settings.categories} onSettings={onSettings} />
+            <CategoryName
+              key={category.id}
+              category={category}
+              categories={state.settings.categories}
+              onSettings={onSettings}
+              onOpen={() => onOpenCategory(category.id)}
+            />
           ))}
         </div>
       </section>
@@ -281,12 +289,15 @@ function CategoryName({
   category,
   categories,
   onSettings,
+  onOpen,
 }: {
   category: Category;
   categories: Category[];
   onSettings: (patch: Partial<Settings>) => void;
+  onOpen: () => void;
 }) {
   return (
+    <div className="flex items-center gap-2">
     <Input
       aria-label={`Název kategorie ${category.label}`}
       defaultValue={category.label}
@@ -302,5 +313,9 @@ function CategoryName({
         });
       }}
     />
+    <button type="button" className="min-h-11 shrink-0 text-[15px] font-semibold text-[#007AFF]" onClick={onOpen}>
+      {category.hidden ? "Skrytá" : "Detail"}
+    </button>
+    </div>
   );
 }

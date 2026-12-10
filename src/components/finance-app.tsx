@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { FileText, House, LineChart, Settings, Wallet } from "lucide-react";
 import { AssignScreen } from "./assign-screen";
+import { CategoryDetail } from "./category-detail";
 import { AuthScreen } from "./auth-screen";
 import { ContractsScreen } from "./contracts-screen";
 import { HomeScreen } from "./home-screen";
@@ -12,12 +13,14 @@ import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen, SettingsPanel } from "./paycheck-screen";
 import { PaymentSheet } from "./payment-sheet";
 import {
+  addCategory,
   addCash,
   assignCategory,
   deleteTransaction,
   importEmail,
   restoreDemo,
   restoreTransactions,
+  setCategoryHidden,
   setIncome,
   splitTransaction,
   startFresh,
@@ -45,6 +48,7 @@ export function FinanceApp() {
   const [tab, setTab] = useState<Tab>("prehled");
   const [moneyView, setMoneyView] = useState<MoneyView>("mesic");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -358,6 +362,7 @@ export function FinanceApp() {
                     });
                   }}
                   onUnmerge={(id) => commit(unmergePair(state, id, now))}
+                  onOpenCategory={setCategoryId}
                 />
               )}
               {moneyView === "priradit" && (
@@ -369,6 +374,11 @@ export function FinanceApp() {
                   onAdd={(amount, categoryId) => commit(addCash(state, amount, categoryId, now))}
                   onEdit={setEditingId}
                   onUndo={(id) => commit(updateTransaction(state, id, { category: null }, now))}
+                  onCreate={(category) => {
+                    const current = unassignedPayments(state.transactions)[0];
+                    const withCategory = addCategory(state, category, now);
+                    commit(current ? assignCategory(withCategory, current.id, category.id, now) : withCategory);
+                  }}
                 />
               )}
               {moneyView === "vyplata" && (
@@ -410,6 +420,7 @@ export function FinanceApp() {
                       }
                 }
                 accountEmail={accountEmail}
+                onOpenCategory={setCategoryId}
                 onLogout={() => {
                   const supabase = getSupabase();
                   void supabase?.auth.signOut();
@@ -456,6 +467,23 @@ export function FinanceApp() {
           </TabButton>
         </nav>
 
+        {categoryId && state.settings.categories.some((item) => item.id === categoryId) && (
+          <CategoryDetail
+            state={state}
+            category={state.settings.categories.find((item) => item.id === categoryId)!}
+            now={now}
+            onClose={() => setCategoryId(null)}
+            onRename={(label) =>
+              commit(
+                updateSettings(state, {
+                  categories: state.settings.categories.map((item) => (item.id === categoryId ? { ...item, label } : item)),
+                }, now),
+              )
+            }
+            onHidden={(hidden) => commit(setCategoryHidden(state, categoryId, hidden, now))}
+          />
+        )}
+
         {showNews && (
           <div className="absolute inset-0 z-50 flex items-end bg-black/30 p-4">
             <div className="w-full rounded-3xl bg-white p-5">
@@ -494,6 +522,10 @@ export function FinanceApp() {
           payment={editing}
           categories={state.settings.categories}
           onClose={() => setEditingId(null)}
+          onCreate={(category) => {
+            if (!editing) return;
+            commit(updateTransaction(addCategory(state, category, now), editing.id, { category: category.id }, now));
+          }}
           onSave={(id, patch) => commit(updateTransaction(state, id, patch, now))}
           onDelete={(id) => {
             const rows = state.transactions.filter((row) => row.id === id || row.split_parent_id === id);

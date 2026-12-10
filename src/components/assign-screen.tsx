@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { CategoryMark } from "./category-mark";
+import { NewCategorySheet } from "./new-category-sheet";
+import { offeredCategories } from "@/lib/categories";
 import { SampleBadge } from "./overview-screen";
 import { formatAssignWhen, formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import { unassignedPayments } from "@/lib/select";
@@ -16,6 +18,7 @@ export function AssignScreen({
   onAdd,
   onEdit,
   onUndo,
+  onCreate,
 }: {
   state: AppState;
   now: Date;
@@ -24,7 +27,9 @@ export function AssignScreen({
   onAdd: (amount: number, categoryId: string) => void;
   onEdit: (id: string) => void;
   onUndo: (id: string) => void;
+  onCreate: (category: Category) => void;
 }) {
+  const [creating, setCreating] = useState(false);
   const waiting = unassignedPayments(state.transactions);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [undos, setUndos] = useState<string[]>([]);
@@ -125,7 +130,11 @@ export function AssignScreen({
         <div key={current.id} className="card-in">
           <PaymentHero payment={current} now={now} />
           <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
-          <CategoryGrid categories={state.settings.categories} onPick={(categoryId) => { setUndos((items) => [...items, current.id]); onAssign(current.id, categoryId); }} />
+          <CategoryGrid
+            categories={offeredCategories(state.settings.categories)}
+            onPick={(categoryId) => { setUndos((items) => [...items, current.id]); onAssign(current.id, categoryId); }}
+            onNew={() => setCreating(true)}
+          />
           <div className="mt-4 flex items-center justify-center gap-6">
             <button type="button" className="min-h-11 px-2 text-[15px] font-semibold text-[#8e8e93]" onClick={() => setSkipped((items) => [...items, current.id])}>
               Přeskočit
@@ -152,6 +161,17 @@ export function AssignScreen({
             </button>
           </div>
         </div>
+      )}
+
+      {creating && (
+        <NewCategorySheet
+          existing={state.settings.categories}
+          onClose={() => setCreating(false)}
+          onSave={(category) => {
+            onCreate(category);
+            setCreating(false);
+          }}
+        />
       )}
 
       {mode === "queue" && !current && (
@@ -186,10 +206,12 @@ function PaymentHero({ payment, now }: { payment: Transaction; now: Date }) {
 function CategoryGrid({
   categories,
   onPick,
+  onNew,
   disabled,
 }: {
   categories: Category[];
   onPick: (id: string) => void;
+  onNew?: () => void;
   disabled?: boolean;
 }) {
   return (
@@ -207,6 +229,12 @@ function CategoryGrid({
           <span className="text-center text-[15px] leading-tight font-semibold text-[#1c1c1e]">{category.label}</span>
         </button>
       ))}
+      {onNew && (
+        <button type="button" onClick={onNew} className="press surface flex min-h-[118px] flex-col items-center justify-center gap-2 px-3 py-4">
+          <span className="text-[28px] leading-none font-semibold text-[#007AFF]">+</span>
+          <span className="text-center text-[15px] font-semibold text-[#007AFF]">Nová kategorie</span>
+        </button>
+      )}
     </div>
   );
 }

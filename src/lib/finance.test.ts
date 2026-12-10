@@ -7,8 +7,8 @@ import { queueLabel, shortPlace } from "./format";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { createDemoState } from "./sample";
-import { categoryTotals, foreignSpending, recentPayments, unassignedPayments } from "./select";
-import { mergeTransactions } from "./sync";
+import { categoryTotals, foreignSpending, incomeReceived, recentPayments, unassignedPayments } from "./select";
+import { mergeCategoryLists, mergeTransactions } from "./sync";
 import type { Settings, Transaction } from "./types";
 
 const NOW = new Date("2026-11-28T18:00:00+01:00");
@@ -221,6 +221,50 @@ describe("schema", () => {
   });
 });
 
+describe("income", () => {
+  it("skips transfers between Martin's own accounts", () => {
+    const state = createDemoState(NOW);
+    state.month = "2026-12";
+    state.transactions = [
+      incoming("t212", 40000, "Bankovní vklad přes JP Morgan", "prevod", null),
+      incoming("self", 24000, "Martin Bláha", null, "protistrana 3079675011/3030"),
+      incoming("name", 100, "BLAHA MARTIN", "prevod", null),
+      incoming("csob", 500, "Převod", null, "Protistrana 213293054/0300"),
+      incoming("salary", 85967, "ALVIAN MOST", null, null),
+      incoming("payback", 200, "Jan Novák", null, null),
+    ];
+    expect(incomeReceived(state, "2026-12")).toBe(86167);
+  });
+
+  it("treats an incoming payment in a spending category as a refund", () => {
+    const state = createDemoState(NOW);
+    state.month = "2026-12";
+    state.settings.categories = [
+      { id: "restaurace", label: "Restaurace", icon: "utensils", tint: "#fff", color: "#000" },
+    ];
+    state.transactions = [
+      { ...incoming("lunch", 480, "Restaurace", "restaurace", null), direction: "out" },
+      incoming("back", 200, "Jan Novák", "restaurace", null),
+      incoming("open", 50, "Kamarád", null, null),
+    ];
+    expect(incomeReceived(state, "2026-12")).toBe(50);
+    expect(categoryTotals(state, "2026-12")).toEqual([
+      expect.objectContaining({ total: 280 }),
+    ]);
+    expect(unassignedPayments(state.transactions).map((row) => row.id)).toEqual(["open"]);
+  });
+});
+
+describe("categories", () => {
+  it("keeps a custom category that exists on only one side", () => {
+    const local = { ...settings, updated_at: "2026-12-02T00:00:00Z", categories: [...settings.categories, { id: "vanoce", label: "Vánoce", icon: "gift" as const, tint: "#fff", color: "#000" }] };
+    const remote = { ...settings, updated_at: "2026-12-01T00:00:00Z", categories: [...settings.categories, { id: "dar", label: "Dar", icon: "heart" as const, tint: "#fff", color: "#000", hidden: true }] };
+    const merged = mergeCategoryLists(local.categories, remote.categories);
+    expect(merged.map((item) => item.id)).toEqual(expect.arrayContaining(["vanoce", "dar"]));
+    expect(merged.find((item) => item.id === "dar")?.hidden).toBe(true);
+  });
+});
+
 describe("importEmail", () => {
   it("turns the sample card mail into an unassigned row", () => {
     const state = createDemoState(NOW);
@@ -235,6 +279,19 @@ describe("importEmail", () => {
     expect(result.state.transactions.some((row) => row.amount === 42 && row.category == null)).toBe(true);
   });
 });
+
+function incoming(id: string, amount: number, merchant: string, category: string | null, note: string | null): Transaction {
+  return {
+    ...tx(id, "2026-12-05T10:00:00+01:00"),
+    booked_at: "2026-12-05T10:00:00+01:00",
+    amount,
+    direction: "in",
+    merchant,
+    category,
+    note,
+    account: "Trading 212",
+  };
+}
 
 function tx(id: string, updated_at: string): Transaction {
   return {

@@ -5,6 +5,8 @@ import { CategoryMark } from "./category-mark";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
+import { NewCategorySheet } from "./new-category-sheet";
+import { offeredCategories } from "@/lib/categories";
 import { formatMoney, parseMoney, shortPlace } from "@/lib/format";
 import type { Category, Transaction } from "@/lib/types";
 
@@ -14,13 +16,16 @@ export function PaymentSheet({
   onClose,
   onSave,
   onDelete,
+  onCreate,
 }: {
   payment: Transaction | null;
   categories: Category[];
   onClose: () => void;
   onSave: (id: string, patch: Partial<Pick<Transaction, "amount" | "merchant" | "account" | "note" | "category">>) => void;
   onDelete: (id: string) => void;
+  onCreate: (category: Category) => void;
 }) {
+  const [creating, setCreating] = useState(false);
   const [merchant, setMerchant] = useState("");
   const [account, setAccount] = useState("");
   const [note, setNote] = useState("");
@@ -71,7 +76,7 @@ export function PaymentSheet({
             <Input aria-label="Účet" value={account} onChange={(event) => setAccount(event.target.value)} placeholder="Účet" />
             <Input aria-label="Poznámka" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Poznámka" />
             <div className="grid grid-cols-3 gap-2 pt-1">
-              {categories.map((category) => {
+              {offeredCategories(categories).map((category) => {
                 const active = payment.category === category.id;
                 return (
                   <button
@@ -87,6 +92,9 @@ export function PaymentSheet({
                   </button>
                 );
               })}
+              <button type="button" onClick={() => setCreating(true)} className="press flex min-h-11 flex-col items-center justify-center rounded-2xl bg-[#f6f6f8] px-2 py-2 text-[13px] font-semibold text-[#007AFF]">
+                + Nová kategorie
+              </button>
             </div>
             {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
             <Button type="button" className="w-full" onClick={() => { if (save()) onClose(); }}>
@@ -108,6 +116,17 @@ export function PaymentSheet({
               {armed ? "Opravdu smazat" : "Smazat platbu"}
             </Button>
           </div>
+        )}
+        {creating && (
+          <NewCategorySheet
+            existing={categories}
+            onClose={() => setCreating(false)}
+            onSave={(category) => {
+              onCreate(category);
+              setCreating(false);
+              onClose();
+            }}
+          />
         )}
       </SheetContent>
     </Sheet>

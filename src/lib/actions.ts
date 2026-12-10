@@ -140,6 +140,19 @@ export function setIncome(state: AppState, month: string, amount: number, now = 
   return { ...state, demo: false, incomes };
 }
 
+export function addCategory(state: AppState, category: Settings["categories"][number], now = new Date()): AppState {
+  if (state.settings.categories.some((item) => item.id === category.id)) return state;
+  return updateSettings(state, { categories: [...state.settings.categories, category] }, now);
+}
+
+export function setCategoryHidden(state: AppState, id: string, hidden: boolean, now = new Date()): AppState {
+  return updateSettings(
+    state,
+    { categories: state.settings.categories.map((item) => (item.id === id ? { ...item, hidden } : item)) },
+    now,
+  );
+}
+
 export function updateSettings(state: AppState, patch: Partial<Settings>, now = new Date()): AppState {
   return {
     ...state,

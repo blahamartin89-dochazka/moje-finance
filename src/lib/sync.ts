@@ -79,18 +79,29 @@ export function mergeIncomes(local: IncomeRow[], remote: IncomeRow[]): IncomeRow
   return [...map.values()];
 }
 
+export function mergeCategoryLists(primary: Settings["categories"], secondary: Settings["categories"]): Settings["categories"] {
+  const map = new Map<string, Settings["categories"][number]>();
+  for (const item of secondary) map.set(item.id, item);
+  for (const item of primary) {
+    const previous = map.get(item.id);
+    map.set(item.id, previous ? { ...previous, ...item, hidden: item.hidden ?? previous.hidden } : item);
+  }
+  return [...map.values()];
+}
+
 export function mergeSettings(local: Settings, remote: Settings | null): Settings {
   if (!remote) return local;
-  const remoteUpdated = remote.updated_at ?? "";
-  if (local.updated_at >= remoteUpdated) return local;
+  const localWins = local.updated_at >= (remote.updated_at ?? "");
+  const newer = localWins ? local : remote;
+  const older = localWins ? remote : local;
   return {
-    ...remote,
-    living_budget: asNumber(remote.living_budget),
-    fixed_costs: asNumber(remote.fixed_costs),
-    credit_balance: asNumber(remote.credit_balance),
-    reserve_target: asNumber(remote.reserve_target),
-    reserve_current: asNumber(remote.reserve_current),
-    categories: Array.isArray(remote.categories) && remote.categories.length ? remote.categories : local.categories,
+    ...newer,
+    living_budget: asNumber(newer.living_budget),
+    fixed_costs: asNumber(newer.fixed_costs),
+    credit_balance: asNumber(newer.credit_balance),
+    reserve_target: asNumber(newer.reserve_target),
+    reserve_current: asNumber(newer.reserve_current),
+    categories: mergeCategoryLists(newer.categories ?? [], older.categories ?? []),
   };
 }
 
