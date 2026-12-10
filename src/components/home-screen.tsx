@@ -127,7 +127,7 @@ export function HomeScreen({
         <p className="mt-1 text-[17px] font-semibold">{contractCount === 1 ? "1 smlouva" : `${contractCount} smluv`}</p>
         <p className="mt-1 text-[14px] text-[#3a3a3c]">
           {nextContract ? `Další termín: ${nextContract}` : "Žádný blízký termín"}
-          {waiting > 0 ? ` · ${waiting} čeká na zpracování` : ""}
+          {waiting > 0 ? ` · ${waiting} se zpracovává` : ""}
         </p>
       </button>
 

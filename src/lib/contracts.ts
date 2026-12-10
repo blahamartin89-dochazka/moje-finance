@@ -35,6 +35,42 @@ export function groupContracts<T extends { type: string }>(contracts: T[]): Arra
   })).filter((group) => group.items.length > 0);
 }
 
+export type TermFacts = {
+  provider: string | null;
+  contract_number: string | null;
+  premium_amount: number | null;
+  premium_frequency: string | null;
+  monthly_payment: number | null;
+  end_date: string | null;
+  cancel_deadline: string | null;
+  fixation_end: string | null;
+};
+
+export function paymentFact(terms: TermFacts | null): string | null {
+  if (!terms) return null;
+  if (terms.monthly_payment != null) return `${formatAmount(terms.monthly_payment)} měsíčně`;
+  if (terms.premium_amount != null) {
+    const period = terms.premium_frequency ? ` ${terms.premium_frequency}` : "";
+    return `pojistné ${formatAmount(terms.premium_amount)}${period}`;
+  }
+  return null;
+}
+
+export function nearestDeadline(terms: TermFacts | null, today = new Date().toISOString().slice(0, 10)): { when: string; label: string } | null {
+  if (!terms) return null;
+  const options = [
+    terms.fixation_end ? { when: terms.fixation_end.slice(0, 10), label: "Fixace" } : null,
+    terms.cancel_deadline ? { when: terms.cancel_deadline.slice(0, 10), label: "Výpověď" } : null,
+    terms.end_date ? { when: terms.end_date.slice(0, 10), label: "Výročí" } : null,
+  ].filter((item): item is { when: string; label: string } => Boolean(item));
+  options.sort((a, b) => a.when.localeCompare(b.when));
+  return options.find((item) => item.when >= today) ?? options.at(-1) ?? null;
+}
+
+function formatAmount(value: number): string {
+  return `${new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 0 }).format(value)} Kč`;
+}
+
 function fold(value: string): string {
   return value
     .normalize("NFD")

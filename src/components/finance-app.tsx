@@ -106,13 +106,36 @@ export function FinanceApp() {
       });
       unsubscribe = () => subscription.subscription.unsubscribe();
     });
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-      navigator.serviceWorker.register(`${base}/sw.js`, { scope: `${base}/` }).catch(() => undefined);
-    }
     return () => {
       cancelled = true;
       unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+    const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+    const justReloaded = sessionStorage.getItem("mz-reload") === "1";
+    if (justReloaded) sessionStorage.removeItem("mz-reload");
+    let reloading = false;
+    const reload = () => {
+      if (justReloaded || reloading) return;
+      reloading = true;
+      sessionStorage.setItem("mz-reload", "1");
+      window.location.reload();
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "RELOAD") reload();
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    navigator.serviceWorker.addEventListener("controllerchange", reload);
+    void navigator.serviceWorker
+      .register(`${base}/sw.js`, { scope: `${base}/`, updateViaCache: "none" })
+      .then((registration) => registration.update())
+      .catch(() => undefined);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      navigator.serviceWorker.removeEventListener("controllerchange", reload);
     };
   }, []);
 

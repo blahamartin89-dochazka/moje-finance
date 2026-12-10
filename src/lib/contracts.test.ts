@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contractMatches, groupContracts } from "./contracts";
+import { contractMatches, groupContracts, nearestDeadline, paymentFact } from "./contracts";
 
 describe("contracts", () => {
   const cez = {
@@ -15,6 +15,21 @@ describe("contracts", () => {
     expect(contractMatches(cez, "123")).toBe(true);
     expect(contractMatches(cez, "voda")).toBe(false);
     expect(contractMatches(cez, "  ")).toBe(true);
+  });
+
+  it("picks the monthly payment and the nearest upcoming deadline", () => {
+    const terms = {
+      provider: "ČEZ",
+      contract_number: "1",
+      premium_amount: 800,
+      premium_frequency: "ročně",
+      monthly_payment: 2400,
+      end_date: "2027-01-01",
+      cancel_deadline: "2026-11-01",
+      fixation_end: "2026-12-01",
+    };
+    expect(paymentFact(terms)?.replace(/\s/g, "")).toBe("2400Kčměsíčně");
+    expect(nearestDeadline(terms, "2026-10-01")?.label).toBe("Výpověď");
   });
 
   it("groups by type and hides empty groups", () => {

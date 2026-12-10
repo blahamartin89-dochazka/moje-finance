@@ -1,27 +1,36 @@
-const CACHE = "moje-finance-v3";
+const CACHE = "muj-zivot-v4";
 const BASE = "/moje-finance";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      cache.addAll([
-        `${BASE}/`,
-        `${BASE}/manifest.webmanifest`,
-        `${BASE}/icons/icon-192.png`,
-        `${BASE}/icons/apple-touch-icon.png`,
-      ]),
-    ),
-  );
+  event.waitUntil(caches.open(CACHE));
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
-    ),
+    (async () => {
+      const keys = await caches.keys();
+      const stale = keys.filter((key) => key !== CACHE);
+      await Promise.all(stale.map((key) => caches.delete(key)));
+      await self.clients.claim();
+      if (!stale.length) return;
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      await Promise.all(
+        windows.map(async (client) => {
+          if (!client.url.includes(BASE)) return;
+          if (typeof client.navigate === "function") {
+            try {
+              await client.navigate(client.url);
+            } catch {
+              client.postMessage({ type: "RELOAD" });
+            }
+          } else {
+            client.postMessage({ type: "RELOAD" });
+          }
+        }),
+      );
+    })(),
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
@@ -29,21 +38,30 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
-        return response;
-      })
-      .catch(async () => {
-        const cached = await caches.match(request);
-        if (cached) return cached;
-        if (request.mode === "navigate") {
-          const home = await caches.match(`${BASE}/`);
-          if (home) return home;
-        }
-        return new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-      }),
-  );
+  if (!url.pathname.startsWith(`${BASE}/`) && url.pathname !== BASE) return;
+
+  const navigation = request.mode === "navigate" || request.destination === "document";
+  const workerScript = url.pathname.endsWith("/sw.js");
+  event.respondWith(networkFirst(request, navigation || workerScript));
 });
+
+async function networkFirst(request, bypassCache) {
+  const cache = await caches.open(CACHE);
+  try {
+    const response = bypassCache
+      ? await fetch(request.url, { cache: "no-store", credentials: "same-origin", redirect: "follow" })
+      : await fetch(request);
+    if (response && response.ok && response.type === "basic") {
+      cache.put(request, response.clone()).catch(() => undefined);
+    }
+    return response;
+  } catch {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    if (request.mode === "navigate") {
+      const home = await caches.match(`${BASE}/`);
+      if (home) return home;
+    }
+    return new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+}
