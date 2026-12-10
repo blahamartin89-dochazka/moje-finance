@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { formatKc, formatMoney, pragueMonthKey } from "@/lib/format";
 import { reserveBreakdown } from "@/lib/reserve";
+import { formatPragueStamp } from "@/lib/cz-money";
 import { buildInvestments, latestHolding, type HoldingSnapshot } from "@/lib/investments";
+import { newestSnapshot } from "@/lib/t212-tax";
 import { foreignSpending, spentInMonth, unassignedPayments } from "@/lib/select";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
@@ -100,9 +102,16 @@ export function HomeScreen({
   const foreign = foreignSpending(state, currentMonth);
   const left = Math.round(state.settings.living_budget - spent);
   const queue = unassignedPayments(state.transactions).length;
-  const investments = buildInvestments(state.transactions, now);
   const tradingCash = latestHolding(holdings, "hotovost_t212");
-  const akcie = latestHolding(holdings, "akcie");
+  const akcie = newestSnapshot(holdings, "akcie");
+  const t212Cash = newestSnapshot(holdings, "hotovost_t212");
+  const krypto = newestSnapshot(holdings, "krypto");
+  const invested = (akcie?.value_czk ?? 0) + (t212Cash?.value_czk ?? 0) + (krypto?.value_czk ?? 0);
+  const updatedAt = [akcie, t212Cash, krypto]
+    .map((row) => row?.created_at)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1);
   const reserve = reserveBreakdown(state.settings.reserve_current, tradingCash ? tradingCash.value_czk : null, state.settings.reserve_target);
   const reserveRatio = reserve.target > 0 ? Math.max(0, Math.min(1, reserve.total / reserve.target)) : 0;
 
@@ -141,30 +150,15 @@ export function HomeScreen({
 
       <button type="button" onClick={() => onOpen("investice")} className="surface mb-3 w-full px-4 py-4 text-left">
         <p className="text-[13px] font-medium text-[#8e8e93]">Investice</p>
-        <div className="mt-2 space-y-1">
-          {investments.buckets.map((bucket) => (
-            <p key={bucket.id} className="flex justify-between gap-3 text-[15px]">
-              <span>{bucket.label}</span>
-              <span className="font-semibold tabular-nums">
-                <span className="block">měsíc {moneyList(bucket.thisMonth)}</span>
-                <span className="block">letos {moneyList(bucket.yearToDate)}</span>
-              </span>
-            </p>
-          ))}
-          <p className="flex justify-between gap-3 text-[15px]">
-            <span className="min-w-0">{investments.cashDeposits.label}</span>
-            <span className="shrink-0 text-right font-semibold tabular-nums">
-              <span className="block">měsíc {moneyList(investments.cashDeposits.thisMonth)}</span>
-              <span className="block">letos {moneyList(investments.cashDeposits.yearToDate)}</span>
-            </span>
-          </p>
-          <p className="flex justify-between gap-3 text-[15px]">
-            <span>Akcie</span>
-            <span className="font-semibold tabular-nums">
-              {akcie ? `${formatKc(akcie.value_czk)} k ${formatYmd(akcie.taken_at)}` : "zatím nezapsáno"}
-            </span>
-          </p>
-        </div>
+        <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">{formatKc(invested)}</p>
+        <ul className="mt-3 space-y-1">
+          <BalanceLine label="Akcie" value={akcie?.value_czk} />
+          <BalanceLine label="Hotovost T212" value={t212Cash?.value_czk} />
+          <BalanceLine label="Krypto" value={krypto?.value_czk} />
+        </ul>
+        <p className="mt-2 text-[13px] text-[#8e8e93]">
+          {updatedAt ? `aktualizováno ${formatPragueStamp(updatedAt)}` : "zatím nezapsáno"}
+        </p>
       </button>
 
       <button type="button" onClick={() => onOpen("smlouvy")} className="surface mb-3 w-full px-4 py-4 text-left">
@@ -234,9 +228,13 @@ function withinDays(ymd: string, now: Date, days: number): boolean {
   return diff >= 0 && diff <= days;
 }
 
-function moneyList(totals: Array<{ currency: string; amount: number }>): string {
-  if (!totals.length) return "0 Kč";
-  return totals.map((item) => (item.currency === "CZK" ? formatKc(item.amount) : `${item.amount} ${item.currency}`)).join(", ");
+function BalanceLine({ label, value }: { label: string; value: number | undefined }) {
+  return (
+    <li className="flex items-baseline justify-between gap-3 text-[15px]">
+      <span className="text-[#3a3a3c]">{label}</span>
+      <span className="shrink-0 font-semibold tabular-nums">{value == null ? "nezapsáno" : formatKc(value)}</span>
+    </li>
+  );
 }
 
 function formatYmd(ymd: string): string {
