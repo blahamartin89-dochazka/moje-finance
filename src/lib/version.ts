@@ -1,8 +1,10 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v30";
+export const APP_VERSION = "muj-zivot-v31";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 31, text: "Na Přehledu je Kolik mám s rezervou 100 000 Kč a Co mě čeká." },
+  { version: 31, text: "Hypotéka je inkaso z ČSOB 25. v měsíci, 4 878,80 Kč." },
   { version: 30, text: "Klepnutí na kategorii platbu hned přiřadí, i když má podkategorii." },
   { version: 29, text: "Přehled ukáže, kolik je na účtech, v investicích a v rezervě." },
   { version: 28, text: "Bitcoin na Investicích je krátký. Obchody jsou v historii podle roku." },

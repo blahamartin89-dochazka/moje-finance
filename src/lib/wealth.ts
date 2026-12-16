@@ -1,3 +1,6 @@
+import { pad2, pragueParts } from "./format";
+
+/** Current accounts only. The ČSOB credit card (283445201) is not one of these and is not cash. */
 export const ACCOUNT_IDS = ["csob", "airbank", "revolut"] as const;
 export type AccountId = (typeof ACCOUNT_IDS)[number];
 
@@ -45,6 +48,49 @@ export function reserveProgress(freeCzk: number | null): number {
   return Math.min(1, freeCzk / FREE_RESERVE_CZK);
 }
 
+export type DebtInstallment = {
+  id: string;
+  debt_id: string;
+  due_date: string;
+  amount_czk: number;
+  paid_at: string | null;
+};
+
+export function unpaidInstallments(rows: DebtInstallment[]): DebtInstallment[] {
+  return rows
+    .filter((row) => !row.paid_at)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id.localeCompare(b.id));
+}
+
+export function remainingDebt(rows: DebtInstallment[]): number {
+  return Math.round(unpaidInstallments(rows).reduce((total, row) => total + row.amount_czk, 0) * 100) / 100;
+}
+
+export function nextInstallment(rows: DebtInstallment[]): DebtInstallment | null {
+  return unpaidInstallments(rows)[0] ?? null;
+}
+
+/** Assets minus what is still to be paid. Unknown assets stay unknown instead of showing only the debt. */
+export function netWealth(gross: number | null, remaining: number, debtsKnown: boolean): number | null {
+  if (gross == null || !debtsKnown) return null;
+  return Math.round((gross - remaining) * 100) / 100;
+}
+
+export function addMonths(ymd: string, months: number): string {
+  const [year, month, day] = ymd.split("-").map(Number);
+  const cursor = new Date(Date.UTC(year, month - 1 + months, 1));
+  const last = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0)).getUTCDate();
+  const clamped = Math.min(day, last);
+  const y = cursor.getUTCFullYear();
+  const m = String(cursor.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(clamped).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function installmentDates(firstDue: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => addMonths(firstDue, index));
+}
+
 export function parseSignedCrowns(raw: string): number | null {
   const text = raw.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
   if (!/^-?\d+(\.\d{0,2})?$/.test(text)) return null;
@@ -56,4 +102,90 @@ export function parseSignedCrowns(raw: string): number | null {
 export function bitcoinValueCzk(holdingBtc: number, priceCzk: number | null): number | null {
   if (priceCzk == null || !(holdingBtc > 0)) return null;
   return Math.round(holdingBtc * priceCzk);
+}
+
+export const UPCOMING_DAYS = 30;
+
+export type RecurringPayment = {
+  id: string;
+  name: string;
+  amount_czk: number;
+  day_of_month: number | null;
+  kind: string;
+  note: string | null;
+  active: boolean;
+};
+
+export type UpcomingItem = {
+  id: string;
+  date: string;
+  name: string;
+  amount_czk: number;
+};
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function ymd(year: number, month: number, day: number): string {
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+export function nextDueDate(day: number, now: Date): string {
+  const parts = pragueParts(now);
+  const thisDay = Math.min(day, daysInMonth(parts.year, parts.month));
+  if (thisDay >= parts.day) return ymd(parts.year, parts.month, thisDay);
+  const year = parts.month === 12 ? parts.year + 1 : parts.year;
+  const month = parts.month === 12 ? 1 : parts.month + 1;
+  return ymd(year, month, Math.min(day, daysInMonth(year, month)));
+}
+
+export function daysUntil(date: string, now: Date): number {
+  const parts = pragueParts(now);
+  const today = Date.UTC(parts.year, parts.month - 1, parts.day);
+  const [year, month, day] = date.split("-").map(Number);
+  return Math.round((Date.UTC(year, month - 1, day) - today) / 86_400_000);
+}
+
+export function upcomingItems(
+  recurring: RecurringPayment[],
+  installments: Array<DebtInstallment & { name: string }>,
+  now: Date,
+  horizon = UPCOMING_DAYS,
+): UpcomingItem[] {
+  const items: UpcomingItem[] = [];
+  for (const row of recurring) {
+    if (!row.active || row.day_of_month == null) continue;
+    const date = nextDueDate(row.day_of_month, now);
+    if (daysUntil(date, now) <= horizon) {
+      items.push({ id: row.id, date, name: row.name, amount_czk: row.amount_czk });
+    }
+  }
+  for (const row of unpaidInstallments(installments)) {
+    const named = installments.find((item) => item.id === row.id);
+    if (daysUntil(row.due_date, now) >= 0 && daysUntil(row.due_date, now) <= horizon) {
+      items.push({ id: row.id, date: row.due_date, name: named?.name ?? "Splátka", amount_czk: row.amount_czk });
+    }
+  }
+  return items.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "cs"));
+}
+
+export function upcomingTotal(items: UpcomingItem[]): number {
+  return Math.round(items.reduce((total, item) => total + item.amount_czk, 0) * 100) / 100;
+}
+
+export function leftAfterUpcoming(freeCzk: number | null, total: number): number | null {
+  if (freeCzk == null) return null;
+  return Math.round((freeCzk - total) * 100) / 100;
+}
+
+export function fixationDate(note: string | null): string | null {
+  const match = note?.match(/fixace:(\d{4}-\d{2}-\d{2})/);
+  return match?.[1] ?? null;
+}
+
+/** A fixation reminder only during the last 12 months. */
+export function showFixationReminder(fixOn: string, now: Date): boolean {
+  const left = daysUntil(fixOn, now);
+  return left >= 0 && left < 365;
 }

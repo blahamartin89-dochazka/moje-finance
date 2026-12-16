@@ -44,7 +44,7 @@ import { createDemoState } from "@/lib/sample";
 import { unassignedPayments } from "@/lib/select";
 import { loadLocalOnly, loadState, saveLocalOnly, saveState } from "@/lib/storage";
 import { clearRecoveryPending, recoveryPending } from "@/lib/password";
-import { AUTO_RELOAD_LIMIT, decideUpdate, RELOAD_ATTEMPTS, RELOAD_FLAG } from "@/lib/app-update";
+import { AUTO_RELOAD_LIMIT, decideUpdate, decideWorkerReload, RELOAD_ATTEMPTS, RELOAD_FLAG, workerCacheName } from "@/lib/app-update";
 import { ensureAppConfig, getSupabase, hasSupabaseConfig } from "@/lib/supabase";
 import { pushState, syncWithSupabase } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -77,6 +77,7 @@ export function FinanceApp() {
   const applyUpdateRef = useRef<() => void>(() => {});
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const updateWaiting = useRef(false);
+  const blockReloadRef = useRef(false);
   const [formBusy, setFormBusy] = useState(false);
   const [syncTick, setSyncTick] = useState(0);
   stateRef.current = state;
@@ -149,6 +150,7 @@ export function FinanceApp() {
     };
   }, []);
 
+  blockReloadRef.current = formBusy || assigning || Boolean(editingId) || Boolean(categoryId);
   const screenBusy = Boolean(
     assigning || editingId || categoryId || newsMode || recovery || (hasSupabaseConfig() && !accountEmail && !localOnly),
   );
@@ -221,6 +223,30 @@ export function FinanceApp() {
       })
       .catch(() => undefined);
 
+    const reloadIfStale = async () => {
+      try {
+        const response = await fetch(`${base}/sw.js`, { cache: "no-store" });
+        if (!response.ok) return;
+        const cache = workerCacheName(await response.text());
+        const decision = decideWorkerReload({
+          pageVersion: APP_VERSION,
+          workerCache: cache,
+          alreadyTried: sessionStorage.getItem("mz-sw-target"),
+          formBusy: blockReloadRef.current,
+        });
+        if (decision === "reload" && cache) {
+          sessionStorage.setItem("mz-sw-target", cache);
+          if (stateRef.current) saveState(stateRef.current);
+          window.location.reload();
+        }
+      } catch {
+        // Offline. The open page stays.
+      }
+    };
+    const onWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === "RELOAD") void reloadIfStale();
+    };
+    navigator.serviceWorker.addEventListener("message", onWorkerMessage);
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       const registration = registrationRef.current;
@@ -229,12 +255,15 @@ export function FinanceApp() {
         .then(() => {
           if (registration?.waiting) markReady();
           else applyUpdateRef.current();
+          return reloadIfStale();
         })
         .catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onVisible);
+    void reloadIfStale();
     return () => {
       navigator.serviceWorker.removeEventListener("controllerchange", onController);
+      navigator.serviceWorker.removeEventListener("message", onWorkerMessage);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);

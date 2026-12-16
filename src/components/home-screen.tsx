@@ -76,10 +76,10 @@ export function HomeScreen({
 
   return (
     <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
-      <header className="mb-5 flex items-end justify-between gap-3">
+      <header className="mb-3 flex items-center justify-between gap-3">
         <div>
-          <p className="text-[13px] font-medium text-[#8e8e93]">{monthHeading(month, now)}</p>
-          <h1 className="mt-1 text-[34px] leading-none font-bold tracking-[-0.03em]">Přehled</h1>
+          <h1 className="text-[22px] leading-none font-bold tracking-[-0.03em]">Přehled</h1>
+          <p className="mt-1 text-[13px] font-medium text-[#8e8e93]">{monthHeading(month, now)}</p>
         </div>
         <button
           type="button"

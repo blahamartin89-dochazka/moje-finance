@@ -1,13 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCOUNT_IDS,
+  addMonths,
   balanceIsStale,
   bitcoinValueCzk,
+  installmentDates,
   latestBalance,
+  netWealth,
+  fixationDate,
+  leftAfterUpcoming,
+  nextInstallment,
   parseSignedCrowns,
+  showFixationReminder,
+  upcomingItems,
+  upcomingTotal,
+  remainingDebt,
   reserveProgress,
   sumKnown,
   FREE_RESERVE_CZK,
   type AccountBalance,
+  type DebtInstallment,
 } from "./wealth";
 
 const rows: AccountBalance[] = [
@@ -50,6 +62,47 @@ describe("account balances", () => {
     expect(reserveProgress(150000)).toBe(1);
     expect(reserveProgress(-100)).toBe(0);
     expect(reserveProgress(null)).toBe(0);
+  });
+
+  it("keeps the credit card out of cash and nets unpaid installments", () => {
+    expect(ACCOUNT_IDS).toEqual(["csob", "airbank", "revolut"]);
+    expect(ACCOUNT_IDS).not.toContain("283445201");
+    const free = sumKnown([9522.65, 1405.55, 6000, 1000]);
+    const plan: DebtInstallment[] = installmentDates("2027-01-20", 4).map((due, index) => ({
+      id: String(index),
+      debt_id: "home",
+      due_date: due,
+      amount_czk: 4861,
+      paid_at: index === 0 ? "2027-01-20T10:00:00Z" : null,
+    }));
+    expect(plan.map((row) => row.due_date)).toEqual(["2027-01-20", "2027-02-20", "2027-03-20", "2027-04-20"]);
+    expect(remainingDebt(plan)).toBe(4861 * 3);
+    expect(nextInstallment(plan)?.due_date).toBe("2027-02-20");
+    expect(netWealth(free, remainingDebt(plan), true)).toBeCloseTo((free ?? 0) - 4861 * 3);
+    expect(netWealth(null, 4861, true)).toBeNull();
+    expect(netWealth(free, 0, false)).toBeNull();
+    expect(addMonths("2027-01-31", 1)).toBe("2027-02-28");
+  });
+
+  it("lists the ČSOB inkaso mortgage on the 25th inside the next 30 days", () => {
+    const now = new Date("2026-12-16T10:00:00+01:00");
+    const items = upcomingItems(
+      [
+        { id: "tv", name: "Televizní poplatek", amount_czk: 150, day_of_month: 3, kind: "trvala", note: null, active: true },
+        { id: "home-ins", name: "Životní pojištění", amount_czk: 2362, day_of_month: 15, kind: "trvala", note: null, active: true },
+        { id: "mortgage", name: "Hypotéka", amount_czk: 4878.8, day_of_month: 25, kind: "hypoteka", note: "inkaso ČSOB", active: true },
+      ],
+      [
+        { id: "hc", debt_id: "d", due_date: "2027-01-20", amount_czk: 4861, paid_at: null, name: "Home Credit" },
+      ],
+      now,
+    );
+    expect(items.map((item) => item.name)).toEqual(["Hypotéka", "Televizní poplatek", "Životní pojištění"]);
+    expect(upcomingTotal(items)).toBe(7390.8);
+    expect(leftAfterUpcoming(16928.2, 7390.8)).toBeCloseTo(9537.4);
+    expect(showFixationReminder("2029-11-07", now)).toBe(false);
+    expect(showFixationReminder("2027-06-01", now)).toBe(true);
+    expect(fixationDate("Sazba 2,29 %. fixace:2029-11-07")).toBe("2029-11-07");
   });
 
   it("reads a typed crown amount, including a minus", () => {

@@ -1,4 +1,4 @@
-const CACHE = "muj-zivot-v30";
+const CACHE = "muj-zivot-v31";
 const BASE = "/moje-finance";
 const NETWORK_TIMEOUT_MS = 4000;
 
@@ -13,6 +13,8 @@ self.addEventListener("activate", (event) => {
       const keys = await caches.keys();
       await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
       await self.clients.claim();
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of windows) client.postMessage({ type: "RELOAD", cache: CACHE });
     })(),
   );
 });

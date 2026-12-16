@@ -15,12 +15,23 @@ import {
   FREE_RESERVE_CZK,
   balanceIsStale,
   bitcoinValueCzk,
+  fixationDate,
+  leftAfterUpcoming,
   latestBalance,
+  netWealth,
   parseSignedCrowns,
+  remainingDebt,
   reserveProgress,
+  showFixationReminder,
   sumKnown,
+  installmentDates,
+  upcomingItems,
+  upcomingTotal,
   type AccountBalance,
   type AccountId,
+  type DebtInstallment,
+  type RecurringPayment,
+  type UpcomingItem,
 } from "@/lib/wealth";
 
 const BALANCE_COLUMNS = "account,balance_czk,taken_at,created_at";
@@ -47,6 +58,7 @@ export function MoneyOverview({
   onOpenInvestice: () => void;
 }) {
   const balances = useAccountBalances(active && signedIn);
+  const plan = useUpcoming(active && signedIn);
   const price = useBtcPrice();
   const report = bitcoinReport(trades, cryptoHoldings, month);
   const bitcoinCzk = bitcoinValueCzk(report.holdingBtc, price?.czk ?? null);
@@ -60,12 +72,23 @@ export function MoneyOverview({
   const shares = newestSnapshot(snapshots, "akcie");
   const free = sumKnown([...lines.map((line) => line.row?.balance_czk ?? null), cash?.value_czk ?? null]);
   const invested = sumKnown([shares?.value_czk ?? null, bitcoinCzk]);
-  const wealth = sumKnown([free, invested]);
+  const gross = sumKnown([free, invested]);
+  const owed = remainingDebt(plan.installments);
+  const wealth = netWealth(gross, owed, !plan.error);
   const progress = reserveProgress(free);
+  const namedInstallments = plan.installments.map((row) => ({
+    ...row,
+    name: plan.debts.find((debt) => debt.id === row.debt_id)?.label ?? "Splátka",
+  }));
+  const soon = upcomingItems(plan.recurring, namedInstallments, now);
+  const soonTotal = upcomingTotal(soon);
+  const stays = leftAfterUpcoming(free, soonTotal);
 
   return (
-    <section className="surface mt-4 px-4 py-4">
+    <>
+    <section className="surface px-4 py-4">
       <h2 className="text-[15px] font-semibold text-[#8e8e93]">Kolik mám</h2>
+      {balances.error && <p className="mt-1 text-[12px] text-[#ff9f0a]">{balances.error}</p>}
       <div className="mt-2">
         {lines.map((line) => (
           <AccountLine
@@ -83,9 +106,9 @@ export function MoneyOverview({
         <span>Volné peníze celkem</span>
         <span className="tabular-nums">{money(free)}</span>
       </p>
-      <div className="mt-1">
-        <p className="text-[13px] font-medium text-[#8e8e93]">Rezerva</p>
-        <p className="mt-1 text-[15px] font-semibold tabular-nums">
+      <div className="mt-3 rounded-2xl bg-[#f6f6f8] px-3 py-3">
+        <p className="text-[13px] font-semibold text-[#8e8e93]">Rezerva do 100 000 Kč</p>
+        <p className="mt-1 text-[22px] leading-none font-bold tabular-nums">
           {free == null ? "—" : formatKc(free, false)} z {formatKc(FREE_RESERVE_CZK)}
         </p>
         <div
@@ -112,9 +135,11 @@ export function MoneyOverview({
         detail={bitcoinMonthCzk > 0 ? `tento měsíc ${formatKc(bitcoinMonthCzk)}` : undefined}
       />
       <p className="mt-3 flex min-h-11 items-center justify-between gap-3 border-t border-black/[0.06] text-[17px] font-bold">
-        <span>Majetek celkem</span>
+        <span>Čistý majetek</span>
         <span className="tabular-nums">{money(wealth)}</span>
       </p>
+      {plan.error && <p className="mt-2 text-[12px] text-[#ff9f0a]">{plan.error}</p>}
+      <p className="mt-1 text-[13px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}. Kreditka se do hotovosti nepočítá.</p>
 
       <Sheet open={editing != null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent title={editing ? ACCOUNT_LABELS[editing] : "Účet"} description="Nový zůstatek. Starší řádek zůstane.">
@@ -131,6 +156,19 @@ export function MoneyOverview({
         </SheetContent>
       </Sheet>
     </section>
+    <ComingUp
+      items={soon}
+      total={soonTotal}
+      stays={stays}
+      recurring={plan.recurring}
+      installments={namedInstallments}
+      debts={plan.debts}
+      owed={owed}
+      now={now}
+      signedIn={signedIn}
+      onChanged={() => void plan.refresh()}
+    />
+    </>
   );
 }
 
@@ -255,19 +293,274 @@ function BalanceForm({ account, signedIn, onSaved }: { account: AccountId; signe
   );
 }
 
+function ComingUp({
+  items,
+  total,
+  stays,
+  recurring,
+  installments,
+  owed,
+  now,
+  signedIn,
+  onChanged,
+}: {
+  items: UpcomingItem[];
+  total: number;
+  stays: number | null;
+  recurring: RecurringPayment[];
+  installments: Array<DebtInstallment & { name: string }>;
+  debts: { id: string; creditor: string; label: string }[];
+  owed: number;
+  now: Date;
+  signedIn: boolean;
+  onChanged: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const preview = items.slice(0, 3);
+  const mortgage = recurring.find((row) => row.kind === "hypoteka");
+  const fixOn = fixationDate(mortgage?.note ?? null);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="surface mt-3 w-full px-4 py-3 text-left">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="text-[15px] font-semibold">Co mě čeká</span>
+          <span className="text-[12px] text-[#8e8e93]">30 dní</span>
+        </span>
+        {preview.length === 0 && <span className="mt-2 block text-[14px] text-[#8e8e93]">Nejbližších 30 dní nic.</span>}
+        {preview.map((item) => (
+          <span key={item.id} className="mt-2 flex items-baseline justify-between gap-3 text-[15px]">
+            <span className="min-w-0 truncate">{shortDate(item.date)} {item.name}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{formatKc(item.amount_czk)}</span>
+          </span>
+        ))}
+        {items.length > preview.length && <span className="mt-1 block text-[12px] text-[#8e8e93]">a další {items.length - preview.length}</span>}
+        <span className="mt-2 block text-[14px] font-semibold tabular-nums">Celkem {formatKc(total)} · zůstane {money(stays)}</span>
+        <span className="mt-1 block text-[12px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}</span>
+      </button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent title="Co mě čeká" description="Trvalé příkazy, hypotéka a splátky.">
+          <p className="text-[14px] font-semibold">Nejbližších 30 dní · {formatKc(total)}</p>
+          <ul className="mt-2">
+            {items.map((item) => (
+              <li key={item.id} className="flex min-h-11 items-center justify-between gap-3 text-[15px]">
+                <span>{shortDate(item.date)} {item.name}</span>
+                <span className="font-semibold tabular-nums">{formatKc(item.amount_czk)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[14px] font-semibold">Všechny platby</p>
+          <ul className="mt-1">
+            {recurring.map((row) => (
+              <li key={row.id} className="flex min-h-11 items-center justify-between gap-3 text-[15px]">
+                <span className="min-w-0">
+                  <span className="block truncate">{row.name}</span>
+                  <span className="block text-[12px] text-[#8e8e93]">
+                    {row.day_of_month ? `${row.day_of_month}. v měsíci` : "bez dne"}
+                    {row.note ? ` · ${row.note}` : ""}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="font-semibold tabular-nums">{formatKc(row.amount_czk)}</span>
+                  <DayButton id={row.id} signedIn={signedIn} onChanged={onChanged} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          {fixOn && showFixationReminder(fixOn, now) && (
+            <p className="mt-2 text-[13px] text-[#ff9f0a]">Fixace hypotéky končí {shortDate(fixOn)}</p>
+          )}
+          <p className="mt-3 text-[14px] font-semibold">Dluhy · zbývá {formatKc(owed)}</p>
+          <ul className="mt-1">
+            {installments.map((row) => (
+              <li key={row.id} className="flex min-h-11 items-center justify-between gap-3 text-[15px]">
+                <span>{shortDate(row.due_date)} {row.name}</span>
+                <button
+                  type="button"
+                  className="min-h-11 px-2 text-[14px] font-semibold text-[#007AFF]"
+                  onClick={() => void markPaid(row.id, !row.paid_at, signedIn, onChanged)}
+                >
+                  {row.paid_at ? "Zaplaceno" : formatKc(row.amount_czk)}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {adding ? (
+            <NewDebt signedIn={signedIn} onDone={() => { setAdding(false); onChanged(); }} />
+          ) : (
+            <button type="button" className="mt-2 flex min-h-11 items-center text-[15px] font-semibold text-[#007AFF]" onClick={() => setAdding(true)}>
+              + Dluh
+            </button>
+          )}
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+function DayButton({ id, signedIn, onChanged }: { id: string; signedIn: boolean; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [day, setDay] = useState("");
+  async function save() {
+    if (!signedIn) return;
+    const value = Number(day);
+    if (!Number.isInteger(value) || value < 1 || value > 31) return;
+    const supabase = getSupabase();
+    if (!supabase) return;
+    const updated = await supabase.from("finance_recurring_payments").update({ day_of_month: value }).eq("id", id);
+    if (!updated.error) {
+      setOpen(false);
+      onChanged();
+    }
+  }
+  if (!open) {
+    return (
+      <button type="button" className="min-h-11 px-2 text-[14px] font-semibold text-[#007AFF]" onClick={() => setOpen(true)}>
+        Upravit
+      </button>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1">
+      <input value={day} onChange={(event) => setDay(event.target.value)} inputMode="numeric" aria-label="Den v měsíci" placeholder="20" className="h-11 w-14 rounded-xl bg-[#f2f2f7] text-center text-base" />
+      <button type="button" className="min-h-11 px-2 text-[14px] font-semibold text-[#007AFF]" onClick={() => void save()}>Uložit</button>
+    </span>
+  );
+}
+
+function NewDebt({ signedIn, onDone }: { signedIn: boolean; onDone: () => void }) {
+  const [creditor, setCreditor] = useState("");
+  const [label, setLabel] = useState("");
+  const [count, setCount] = useState("4");
+  const [each, setEach] = useState("");
+  const [first, setFirst] = useState("");
+  const [message, setMessage] = useState("");
+  async function save() {
+    if (!signedIn) {
+      setMessage("Nejdřív se přihlas.");
+      return;
+    }
+    const installments = Number(count);
+    const amount = parseSignedCrowns(each);
+    if (!creditor.trim() || !label.trim() || !Number.isInteger(installments) || installments < 1 || amount == null || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(first)) {
+      setMessage("Vyplň věřitele, název, počet, částku a první den.");
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) return;
+    const created = await supabase.from("finance_debts").insert({
+      creditor: creditor.trim(),
+      label: label.trim(),
+      principal_czk: Math.round(amount * installments * 100) / 100,
+    }).select("id").single();
+    if (created.error || !created.data) {
+      setMessage("Dluh se nepodařilo zapsat.");
+      return;
+    }
+    const rows = installmentDates(first, installments).map((due_date) => ({
+      debt_id: created.data.id,
+      due_date,
+      amount_czk: amount,
+    }));
+    const inserted = await supabase.from("finance_debt_installments").insert(rows);
+    if (inserted.error) {
+      setMessage("Splátky se nepodařilo zapsat.");
+      return;
+    }
+    onDone();
+  }
+  return (
+    <div className="mt-3 space-y-2">
+      <input value={creditor} onChange={(event) => setCreditor(event.target.value)} aria-label="Věřitel" placeholder="Věřitel" className="h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base" />
+      <input value={label} onChange={(event) => setLabel(event.target.value)} aria-label="Název" placeholder="Název" className="h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base" />
+      <input value={count} onChange={(event) => setCount(event.target.value)} inputMode="numeric" aria-label="Počet splátek" placeholder="Počet splátek" className="h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base" />
+      <input value={each} onChange={(event) => setEach(event.target.value)} inputMode="decimal" aria-label="Částka splátky" placeholder="Částka splátky" className="h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base" />
+      <input value={first} onChange={(event) => setFirst(event.target.value)} type="date" aria-label="První den" className="h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base" />
+      <Button type="button" className="w-full" onClick={() => void save()}>Uložit dluh</Button>
+      {message && <p className="text-[13px] text-[#8e8e93]">{message}</p>}
+    </div>
+  );
+}
+
+async function markPaid(id: string, paid: boolean, signedIn: boolean, onChanged: () => void) {
+  if (!signedIn) return;
+  const supabase = getSupabase();
+  if (!supabase) return;
+  const updated = await supabase.from("finance_debt_installments").update({ paid_at: paid ? new Date().toISOString() : null }).eq("id", id);
+  if (!updated.error) onChanged();
+}
+
+function useUpcoming(enabled: boolean) {
+  const [recurring, setRecurring] = useState<RecurringPayment[]>([]);
+  const [debts, setDebts] = useState<{ id: string; creditor: string; label: string }[]>([]);
+  const [installments, setInstallments] = useState<DebtInstallment[]>([]);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    const supabase = getSupabase();
+    if (!supabase) {
+      setRecurring([]);
+      setDebts([]);
+      setInstallments([]);
+      setError("");
+      return;
+    }
+    const [payments, debtRows, installmentRows] = await Promise.all([
+      supabase.from("finance_recurring_payments").select("id,name,amount_czk,day_of_month,kind,note,active"),
+      supabase.from("finance_debts").select("id,creditor,label"),
+      supabase.from("finance_debt_installments").select("id,debt_id,due_date,amount_czk,paid_at"),
+    ]);
+    if (payments.error || debtRows.error || installmentRows.error) {
+      setError("Platby a dluhy se nepodařilo načíst.");
+      return;
+    }
+    setError("");
+    setRecurring((payments.data ?? []).map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      amount_czk: Number(row.amount_czk),
+      day_of_month: row.day_of_month == null ? null : Number(row.day_of_month),
+      kind: String(row.kind),
+      note: row.note == null ? null : String(row.note),
+      active: row.active !== false,
+    })));
+    setDebts((debtRows.data ?? []).map((row) => ({ id: String(row.id), creditor: String(row.creditor), label: String(row.label) })));
+    setInstallments((installmentRows.data ?? []).map((row) => ({
+      id: String(row.id),
+      debt_id: String(row.debt_id),
+      due_date: String(row.due_date).slice(0, 10),
+      amount_czk: Number(row.amount_czk),
+      paid_at: row.paid_at == null ? null : String(row.paid_at),
+    })));
+  }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    void refresh();
+  }, [enabled, refresh]);
+  return { recurring, debts, installments, error, refresh };
+}
+
+function shortDate(ymd: string): string {
+  const [year, month, day] = ymd.split("-");
+  return `${Number(day)}. ${Number(month)}.${year ? ` ${year}` : ""}`;
+}
+
 function useAccountBalances(enabled: boolean) {
   const [rows, setRows] = useState<AccountBalance[]>([]);
+  const [error, setError] = useState("");
   const refresh = useCallback(async () => {
     const supabase = getSupabase();
     if (!supabase) {
       setRows([]);
+      setError("");
       return;
     }
     const result = await supabase.from("finance_account_balances").select(BALANCE_COLUMNS);
     if (result.error || !result.data) {
       setRows([]);
+      setError("Zůstatky se nepodařilo načíst.");
       return;
     }
+    setError("");
     setRows(
       result.data.map((row) => ({
         account: String(row.account),
@@ -286,7 +579,7 @@ function useAccountBalances(enabled: boolean) {
     void refresh();
   }, [enabled, refresh]);
 
-  return { rows, refresh };
+  return { rows, refresh, error };
 }
 
 function money(value: number | null): string {
