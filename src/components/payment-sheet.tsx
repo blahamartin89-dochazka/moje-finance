@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { NewCategorySheet } from "./new-category-sheet";
-import { asksForSubcategory, assignChoices, childCategories, isIncomeCategory, mainCategoryClosesSheet, paymentSheetMark, sheetCategoryToSave } from "@/lib/categories";
+import { asksForSubcategory, assignChoices, childCategories, isIncomeCategory, categoryTapSaves, paymentSheetMark, sheetCategoryToSave } from "@/lib/categories";
 import { parseMoney, shortPlace } from "@/lib/format";
 import { incomeDetailLabel, paymentRole, paymentRoleLabel } from "@/lib/select";
 import { MoneyAmount } from "./money-amount";
@@ -65,7 +65,7 @@ export function PaymentSheet({
       merchant: merchant.trim() || null,
       account: account.trim() || null,
       note: note.trim() || null,
-      category: sheetCategoryToSave(explicit, parentPick, pendingId ?? payment.category),
+      category: sheetCategoryToSave(explicit, payment.category),
     });
     return true;
   }
@@ -107,7 +107,7 @@ export function PaymentSheet({
                     </button>
                   ))}
                   <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === parentPick || pendingId === parentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setPendingId(parentPick); if (save(parentPick)) onClose(); }}>
-                    Bez podkategorie
+                    Jen tuto kategorii
                   </button>
                   <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
                     + Nová podkategorie
@@ -124,10 +124,11 @@ export function PaymentSheet({
                     key={category.id}
                     type="button"
                     onClick={() => {
-                      const hasChildren = asksForSubcategory(categories, category.id);
-                      setPendingId(category.id);
-                      if (hasChildren) setParentPick(category.id);
-                      if (save(category.id) && mainCategoryClosesSheet(hasChildren)) onClose();
+                      if (!categoryTapSaves(asksForSubcategory(categories, category.id))) {
+                        setParentPick(category.id);
+                        return;
+                      }
+                      if (save(category.id)) onClose();
                     }}
                     className={`press flex min-h-11 flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
                   >

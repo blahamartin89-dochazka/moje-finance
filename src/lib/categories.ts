@@ -194,21 +194,16 @@ export function subcategoryStepFor(categories: Category[], categoryId: string | 
 }
 
 /**
- * Category written when the sheet saves.
- * An explicit tap wins. Otherwise keep the parent the user just opened, then the category already stored.
- * Uložit must not send null after that tap.
+ * Category written on an explicit save.
+ * Opening a parent to look at children is not a choice, so Uložit and Zpět keep the category already stored.
  */
-export function sheetCategoryToSave(
-  explicit: string | null | undefined,
-  pendingParent: string | null,
-  saved: string | null,
-): string | null {
+export function sheetCategoryToSave(explicit: string | null | undefined, saved: string | null): string | null {
   if (explicit !== undefined) return explicit;
-  return pendingParent ?? saved;
+  return saved;
 }
 
-/** A main category with children is saved immediately and the sheet stays open to pick a subcategory. */
-export function mainCategoryClosesSheet(hasChildren: boolean): boolean {
+/** A category with visible children only opens the next list. A leaf is the choice that gets saved. */
+export function categoryTapSaves(hasChildren: boolean): boolean {
   return !hasChildren;
 }
 

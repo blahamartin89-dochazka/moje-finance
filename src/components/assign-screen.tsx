@@ -161,9 +161,12 @@ export function AssignScreen({
           <CategoryGrid
             categories={assignChoices(state.settings.categories, current.direction)}
             onPick={(categoryId) => {
+              if (asksForSubcategory(state.settings.categories, categoryId)) {
+                setParentPick(categoryId);
+                return;
+              }
               setUndos((items) => [...items, current.id]);
               onAssign(current.id, categoryId);
-              if (asksForSubcategory(state.settings.categories, categoryId)) setParentPick(categoryId);
             }}
             onNew={() => {
               setCreatingFor(current.id);
@@ -270,7 +273,7 @@ function SubcategoryStep({
           </button>
         ))}
         <button type="button" onClick={() => onPick(parent.id)} className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold">
-          Bez podkategorie
+          Jen tuto kategorii
         </button>
         <button type="button" onClick={onNew} className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold text-[#007AFF]">
           + Nová podkategorie

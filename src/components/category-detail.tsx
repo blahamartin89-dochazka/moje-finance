@@ -5,7 +5,7 @@ import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
 import { NewCategorySheet } from "./new-category-sheet";
 import { Button } from "./ui/button";
-import { assignChoices, childCategories, CATEGORY_COLORS } from "@/lib/categories";
+import { asksForSubcategory, assignChoices, childCategories, CATEGORY_COLORS } from "@/lib/categories";
 import { formatCrown, formatListDate, monthKeyOf, shortPlace } from "@/lib/format";
 import { crownQuote } from "@/lib/fx";
 import { MoneyAmount } from "./money-amount";
@@ -263,7 +263,13 @@ function MoveSheet({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => onMove(item.id)}
+                  onClick={() => {
+                    if (asksForSubcategory(state.settings.categories, item.id)) {
+                      setOtherParent(item.id);
+                      return;
+                    }
+                    onMove(item.id);
+                  }}
                   className="press flex min-h-11 w-full items-center gap-3 rounded-2xl bg-[#f6f6f8] px-3 text-left text-[16px] font-semibold"
                 >
                   <CategoryMark category={item} size={32} />
@@ -296,7 +302,7 @@ function MoveSheet({
                   onClick={() => onMove(parent.id)}
                   className={`press flex min-h-[52px] w-full items-center rounded-2xl px-4 text-left text-[17px] font-semibold ${single === parent.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
                 >
-                  Bez podkategorie
+                  Jen tuto kategorii
                 </button>
                 {createParent && (
                   <button type="button" onClick={() => setCreating("child")} className="press flex min-h-[52px] w-full items-center rounded-2xl bg-[#f6f6f8] px-4 text-left text-[17px] font-semibold text-[#007AFF]">
