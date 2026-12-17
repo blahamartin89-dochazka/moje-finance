@@ -376,6 +376,8 @@ export function FinanceApp() {
   }, [subOffer, subCreating]);
 
   function noteParentAssignment(next: AppState, ids: string[], categoryId: string) {
+    const label = next.settings.categories.find((item) => item.id === categoryId)?.label ?? "kategorii";
+    setToast({ text: `Přiřazeno do ${label}.` });
     if (!shouldOfferSubcategory(next.settings.categories, categoryId) || ids.length === 0) {
       setSubOffer(null);
       return;
@@ -657,16 +659,28 @@ export function FinanceApp() {
 
         {subOffer && (
           <div className="absolute inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-50 rounded-2xl bg-[#1c1c1e] px-3 py-3 text-white shadow-lg">
-            <p className="text-[15px] font-semibold">Přidat do podkategorie?</p>
+            <p className="text-[15px] font-semibold">
+              Přiřazeno do {state.settings.categories.find((item) => item.id === subOffer.parentId)?.label ?? "kategorie"}.
+            </p>
+            <p className="mt-1 text-[13px] text-white/75">Podkategorie je nepovinná. Můžeš ji přeskočit.</p>
             <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+              <button
+                type="button"
+                className="h-11 shrink-0 rounded-full bg-white px-4 text-[15px] font-semibold text-[#1c1c1e]"
+                onClick={() => setSubOffer(null)}
+              >
+                Hotovo
+              </button>
               {childCategories(state.settings.categories, subOffer.parentId).map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   className="h-11 shrink-0 rounded-full bg-white/15 px-4 text-[15px] font-semibold"
                   onClick={() => {
-                    commit(assignCategories(state, subOffer.ids, item.id, now));
+                    const next = assignCategories(state, subOffer.ids, item.id, now);
+                    commit(next);
                     setSubOffer(null);
+                    setToast({ text: `Přiřazeno do ${item.label}.` });
                   }}
                 >
                   {item.label}
@@ -674,7 +688,7 @@ export function FinanceApp() {
               ))}
               <button
                 type="button"
-                className="h-11 shrink-0 rounded-full bg-white px-4 text-[15px] font-semibold text-[#1c1c1e]"
+                className="h-11 shrink-0 rounded-full bg-white/15 px-4 text-[15px] font-semibold"
                 onClick={() => setSubCreating(true)}
               >
                 + Nová podkategorie
@@ -687,12 +701,16 @@ export function FinanceApp() {
             <NewCategorySheet
               existing={state.settings.categories}
               parent={state.settings.categories.find((item) => item.id === subOffer.parentId)}
-              onClose={() => setSubCreating(false)}
+              onClose={() => {
+                setSubCreating(false);
+                setSubOffer(null);
+              }}
               onSave={(created) => {
                 const next = assignCreatedCategory(state, subOffer.ids, created, undefined, now);
                 commit(next);
                 setSubCreating(false);
                 setSubOffer(null);
+                setToast({ text: `Přiřazeno do ${created.label}.` });
               }}
             />
           </div>

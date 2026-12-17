@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v32";
+export const APP_VERSION = "muj-zivot-v33";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 33, text: "Nová kategorie se hned přiřadí. Podkategorie můžeš přeskočit." },
   { version: 32, text: "Kategorie se uloží až po výběru. Prohlížení nic nezapíše." },
   { version: 31, text: "Na Přehledu je Kolik mám s rezervou 100 000 Kč a Co mě čeká." },
   { version: 31, text: "Hypotéka je inkaso z ČSOB 25. v měsíci, 4 878,80 Kč." },
