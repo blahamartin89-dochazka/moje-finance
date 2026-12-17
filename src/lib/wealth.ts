@@ -2,12 +2,14 @@ import { pad2, pragueParts } from "./format";
 
 /** Current accounts only. The ČSOB credit card (283445201) is not one of these and is not cash. */
 export const ACCOUNT_IDS = ["csob", "airbank", "revolut"] as const;
-export type AccountId = (typeof ACCOUNT_IDS)[number];
+export const JOINT_REVOLUT_ID = "revolut_joint" as const;
+export type AccountId = (typeof ACCOUNT_IDS)[number] | typeof JOINT_REVOLUT_ID;
 
 export const ACCOUNT_LABELS: Record<AccountId, string> = {
   csob: "ČSOB",
   airbank: "Air Bank",
   revolut: "Revolut (osobní)",
+  revolut_joint: "Revolut (společný)",
 };
 
 export const FREE_RESERVE_CZK = 100_000;
@@ -36,22 +38,28 @@ function isPersonalRevolut(account: string): boolean {
   return account.includes("revolut") && !account.includes("visa");
 }
 
-function touchesRevolut(tx: Pick<RevolutMove, "account" | "merchant" | "direction">): boolean {
+function isJointRevolut(account: string): boolean {
+  return account.includes("revolut") && account.includes("visa");
+}
+
+function touchesRevolut(tx: Pick<RevolutMove, "account" | "merchant" | "direction">, joint: boolean): boolean {
   const account = (tx.account || "").toLowerCase();
   const merchant = (tx.merchant || "").toLowerCase();
+  if (joint) return isJointRevolut(account) && (tx.direction === "in" || tx.direction === "out");
   if (isPersonalRevolut(account)) return tx.direction === "in" || tx.direction === "out";
   return tx.direction === "out" && merchant.includes("revolut") && !account.includes("revolut");
 }
 
-/** Personal Revolut card only. The shared Visa is ignored. Top-ups from another bank are incoming. */
-export function revolutSignedCzk(tx: Pick<RevolutMove, "account" | "merchant" | "direction">, czk: number): number {
+/** Personal card, or the shared Visa when `joint` is set. Top-ups from another bank count only for the personal balance. */
+export function revolutSignedCzk(tx: Pick<RevolutMove, "account" | "merchant" | "direction">, czk: number, joint = false): number {
   const account = (tx.account || "").toLowerCase();
-  if (isPersonalRevolut(account)) {
+  const card = joint ? isJointRevolut(account) : isPersonalRevolut(account);
+  if (card) {
     if (tx.direction === "out") return -czk;
     if (tx.direction === "in") return czk;
     return 0;
   }
-  if (tx.direction === "out" && (tx.merchant || "").toLowerCase().includes("revolut") && !account.includes("revolut")) return czk;
+  if (!joint && tx.direction === "out" && (tx.merchant || "").toLowerCase().includes("revolut") && !account.includes("revolut")) return czk;
   return 0;
 }
 
@@ -59,6 +67,7 @@ export function adjustedRevolutBalance(
   baseline: Pick<AccountBalance, "balance_czk" | "taken_at"> | null,
   transactions: RevolutMove[],
   quote: (tx: RevolutMove) => RevolutQuote,
+  joint = false,
 ): { balance: number | null; pending: boolean } {
   if (!baseline) return { balance: null, pending: false };
   const since = new Date(baseline.taken_at).getTime();
@@ -67,14 +76,14 @@ export function adjustedRevolutBalance(
   for (const tx of transactions) {
     if (tx.duplicate_of) continue;
     if (!(new Date(tx.booked_at).getTime() > since)) continue;
-    if (!touchesRevolut(tx)) continue;
+    if (!touchesRevolut(tx, joint)) continue;
     const rated = quote(tx);
     if (rated.status === "pending") {
       pending = true;
       continue;
     }
     if (rated.status === "skip") continue;
-    balance = Math.round((balance + revolutSignedCzk(tx, rated.czk)) * 100) / 100;
+    balance = Math.round((balance + revolutSignedCzk(tx, rated.czk, joint)) * 100) / 100;
   }
   return { balance: Math.round(balance * 100) / 100, pending };
 }

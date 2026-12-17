@@ -15,12 +15,14 @@ import { getSupabase } from "@/lib/supabase";
 import {
   ACCOUNT_IDS,
   ACCOUNT_LABELS,
+  JOINT_REVOLUT_ID,
   FREE_RESERVE_CZK,
   balanceIsStale,
   bitcoinValueCzk,
   fixationDate,
   leftAfterUpcoming,
   adjustedRevolutBalance,
+  type RevolutMove,
   latestBalance,
   netWealth,
   parseSignedCrowns,
@@ -76,12 +78,15 @@ export function MoneyOverview({
     return { account, row };
   });
   const revolutRow = lines.find((line) => line.account === "revolut")?.row ?? null;
-  const revolut = adjustedRevolutBalance(revolutRow, transactions, (tx) => {
+  const quoteTx = (tx: RevolutMove) => {
     const quote = crownQuote(tx.amount, tx.currency, tx.booked_at, fx);
-    if (quote.status === "loading") return { status: "pending" };
-    if (quote.status === "unknown") return { status: "skip" };
-    return { status: "ok", czk: quote.czk };
-  });
+    if (quote.status === "loading") return { status: "pending" as const };
+    if (quote.status === "unknown") return { status: "skip" as const };
+    return { status: "ok" as const, czk: quote.czk };
+  };
+  const revolut = adjustedRevolutBalance(revolutRow, transactions, quoteTx);
+  const jointRow = latestBalance(balances.rows, JOINT_REVOLUT_ID);
+  const joint = adjustedRevolutBalance(jointRow, transactions, quoteTx, true);
   const cash = newestSnapshot(snapshots, "hotovost_t212");
   const shares = newestSnapshot(snapshots, "akcie");
   const free = sumKnown([
@@ -141,6 +146,18 @@ export function MoneyOverview({
         </div>
       </div>
 
+      <div className="mt-3 border-t border-black/[0.06] pt-2">
+        <AccountLine
+          account={JOINT_REVOLUT_ID}
+          amount={joint.balance}
+          updatedAt={jointRow?.taken_at ?? null}
+          now={now}
+          detail={joint.pending ? "kurz se načítá" : "mimo osobní peníze"}
+          emptyLabel="Zadat"
+          onEdit={() => setEditing(JOINT_REVOLUT_ID)}
+        />
+      </div>
+
       <button type="button" onClick={onOpenInvestice} className="mt-4 flex min-h-11 w-full items-center text-left text-[15px] font-semibold text-[#007AFF]">
         Investice
       </button>
@@ -157,7 +174,7 @@ export function MoneyOverview({
         <span className="tabular-nums">{money(wealth)}</span>
       </p>
       {plan.error && <p className="mt-2 text-[12px] text-[#ff9f0a]">{plan.error}</p>}
-      <p className="mt-1 text-[13px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}. Kreditka se do hotovosti nepočítá.</p>
+      <p className="mt-1 text-[13px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}. Kreditka a společný Revolut se do osobní hotovosti nepočítají.</p>
 
       <Sheet open={editing != null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent title={editing ? ACCOUNT_LABELS[editing] : "Účet"} description="Nový zůstatek. Starší řádek zůstane.">
@@ -197,6 +214,7 @@ function AccountLine({
   now,
   onEdit,
   detail,
+  emptyLabel = "—",
 }: {
   account: AccountId;
   amount: number | null;
@@ -204,14 +222,15 @@ function AccountLine({
   now: Date;
   onEdit: () => void;
   detail?: string;
+  emptyLabel?: string;
 }) {
-  if (account === "revolut") {
+  if (account === "revolut" || account === JOINT_REVOLUT_ID) {
     return (
       <button type="button" onClick={onEdit} className="flex min-h-11 w-full items-center justify-between gap-3 py-1 text-left">
         <LineText label={ACCOUNT_LABELS[account]} updatedAt={updatedAt} now={now} detail={detail} />
         <span className="flex items-center gap-2">
-          <span className="text-[17px] font-semibold tabular-nums">{money(amount)}</span>
-          <span className="text-[14px] font-semibold text-[#007AFF]">Upravit</span>
+          <span className="text-[17px] font-semibold tabular-nums">{amount == null ? emptyLabel : money(amount)}</span>
+          <span className="text-[14px] font-semibold text-[#007AFF]">{account === JOINT_REVOLUT_ID && amount == null ? "Zadat" : "Upravit"}</span>
         </span>
       </button>
     );

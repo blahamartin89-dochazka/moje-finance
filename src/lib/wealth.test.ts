@@ -133,6 +133,18 @@ describe("account balances", () => {
     );
     expect(waiting.balance).toBe(6000);
     expect(waiting.pending).toBe(true);
+    const joint = adjustedRevolutBalance(
+      { balance_czk: 3000, taken_at: "2026-12-01T08:00:00Z", created_at: "2026-12-01T08:00:00Z" },
+      [
+        { booked_at: "2026-12-02T10:00:00Z", amount: 80, account: "Revolut Mastercard", merchant: "Shop", direction: "out", duplicate_of: null },
+        { booked_at: "2026-12-03T10:00:00Z", amount: 200, account: "revolut visa", merchant: "Společné", direction: "out", duplicate_of: null },
+        { booked_at: "2026-12-04T10:00:00Z", amount: 30, account: "Revolut Visa", merchant: "Vratka", direction: "in", duplicate_of: null },
+        { booked_at: "2026-12-05T10:00:00Z", amount: 1000, account: "ČSOB", merchant: "Revolut**3978* Dublin IE", direction: "out", duplicate_of: null },
+      ],
+      (tx) => ({ status: "ok", czk: tx.amount }),
+      true,
+    );
+    expect(joint.balance).toBe(2830);
   });
 
   it("reads a typed crown amount, including a minus", () => {
