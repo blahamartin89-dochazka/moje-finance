@@ -116,12 +116,14 @@ describe("account balances", () => {
         { booked_at: "2026-12-02T10:00:00Z", amount: 100.1, account: "Revolut", merchant: "Shop", direction: "out", duplicate_of: null },
         { booked_at: "2026-12-03T10:00:00Z", amount: 40, account: "Revolut", merchant: "Refund", direction: "in", duplicate_of: null },
         { booked_at: "2026-12-04T10:00:00Z", amount: 20, account: "Revolut", merchant: "Hidden", direction: "out", duplicate_of: "other" },
+        { booked_at: "2026-12-04T12:00:00Z", amount: 80, account: "Revolut Mastercard", merchant: "Shop", direction: "out", duplicate_of: null },
+        { booked_at: "2026-12-04T18:00:00Z", amount: 900, account: "Revolut Visa", merchant: "Společné", direction: "out", duplicate_of: null },
         { booked_at: "2026-12-05T10:00:00Z", amount: 1000, account: "ČSOB", merchant: "Revolut**3978* Dublin IE", direction: "out", duplicate_of: null },
         { booked_at: "2026-12-06T10:00:00Z", amount: 50, account: "Air Bank", merchant: "Albert", direction: "out", duplicate_of: null },
       ],
       (tx) => ({ status: "ok", czk: tx.amount }),
     );
-    expect(result.balance).toBe(Math.round((6000 - 100.1 + 40 + 1000) * 100) / 100);
+    expect(result.balance).toBe(Math.round((6000 - 100.1 + 40 - 80 + 1000) * 100) / 100);
     expect(result.pending).toBe(false);
     expect(adjustedRevolutBalance(null, [], ok(1)).balance).toBeNull();
     const waiting = adjustedRevolutBalance(

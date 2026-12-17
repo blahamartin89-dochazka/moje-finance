@@ -7,7 +7,7 @@ export type AccountId = (typeof ACCOUNT_IDS)[number];
 export const ACCOUNT_LABELS: Record<AccountId, string> = {
   csob: "ČSOB",
   airbank: "Air Bank",
-  revolut: "Revolut",
+  revolut: "Revolut (osobní)",
 };
 
 export const FREE_RESERVE_CZK = 100_000;
@@ -32,22 +32,26 @@ export type RevolutMove = {
 
 export type RevolutQuote = { status: "ok"; czk: number } | { status: "pending" } | { status: "skip" };
 
+function isPersonalRevolut(account: string): boolean {
+  return account.includes("revolut") && !account.includes("visa");
+}
+
 function touchesRevolut(tx: Pick<RevolutMove, "account" | "merchant" | "direction">): boolean {
   const account = (tx.account || "").toLowerCase();
   const merchant = (tx.merchant || "").toLowerCase();
-  if (account.includes("revolut")) return tx.direction === "in" || tx.direction === "out";
-  return tx.direction === "out" && merchant.includes("revolut");
+  if (isPersonalRevolut(account)) return tx.direction === "in" || tx.direction === "out";
+  return tx.direction === "out" && merchant.includes("revolut") && !account.includes("revolut");
 }
 
-/** How a later payment changes the saved Revolut balance. Top-ups from another bank are incoming. */
+/** Personal Revolut card only. The shared Visa is ignored. Top-ups from another bank are incoming. */
 export function revolutSignedCzk(tx: Pick<RevolutMove, "account" | "merchant" | "direction">, czk: number): number {
   const account = (tx.account || "").toLowerCase();
-  if (account.includes("revolut")) {
+  if (isPersonalRevolut(account)) {
     if (tx.direction === "out") return -czk;
     if (tx.direction === "in") return czk;
     return 0;
   }
-  if (tx.direction === "out" && (tx.merchant || "").toLowerCase().includes("revolut")) return czk;
+  if (tx.direction === "out" && (tx.merchant || "").toLowerCase().includes("revolut") && !account.includes("revolut")) return czk;
   return 0;
 }
 

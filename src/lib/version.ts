@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v34";
+export const APP_VERSION = "muj-zivot-v35";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 35, text: "Zůstatek Revolutu počítá jen tvůj osobní (Mastercard), společnou Visu vynechává." },
   { version: 34, text: "Zůstatek Revolutu se sám dopočítává z plateb ze zkratky a dobití z ČSOB." },
   { version: 33, text: "Nová kategorie se hned přiřadí. Podkategorie můžeš přeskočit." },
   { version: 32, text: "Kategorie se uloží až po výběru. Prohlížení nic nezapíše." },
