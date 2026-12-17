@@ -91,6 +91,7 @@ export function MoneyOverview({
   const shares = newestSnapshot(snapshots, "akcie");
   const free = sumKnown([
     ...lines.map((line) => (line.account === "revolut" ? revolut.balance : line.row?.balance_czk ?? null)),
+    joint.balance,
     cash?.value_czk ?? null,
   ]);
   const invested = sumKnown([shares?.value_czk ?? null, bitcoinCzk]);
@@ -123,6 +124,15 @@ export function MoneyOverview({
             onEdit={() => setEditing(line.account)}
           />
         ))}
+        <AccountLine
+          account={JOINT_REVOLUT_ID}
+          amount={joint.balance}
+          updatedAt={jointRow?.taken_at ?? null}
+          now={now}
+          detail={joint.pending ? "kurz se načítá" : undefined}
+          emptyLabel="Zadat"
+          onEdit={() => setEditing(JOINT_REVOLUT_ID)}
+        />
         <AmountLine label="Trading 212 hotovost" amount={cash?.value_czk ?? null} updatedAt={cash?.taken_at ?? cash?.created_at ?? null} now={now} />
       </div>
       <p className="mt-3 flex min-h-11 items-center justify-between gap-3 text-[16px] font-bold">
@@ -146,18 +156,6 @@ export function MoneyOverview({
         </div>
       </div>
 
-      <div className="mt-3 border-t border-black/[0.06] pt-2">
-        <AccountLine
-          account={JOINT_REVOLUT_ID}
-          amount={joint.balance}
-          updatedAt={jointRow?.taken_at ?? null}
-          now={now}
-          detail={joint.pending ? "kurz se načítá" : "mimo osobní peníze"}
-          emptyLabel="Zadat"
-          onEdit={() => setEditing(JOINT_REVOLUT_ID)}
-        />
-      </div>
-
       <button type="button" onClick={onOpenInvestice} className="mt-4 flex min-h-11 w-full items-center text-left text-[15px] font-semibold text-[#007AFF]">
         Investice
       </button>
@@ -174,7 +172,7 @@ export function MoneyOverview({
         <span className="tabular-nums">{money(wealth)}</span>
       </p>
       {plan.error && <p className="mt-2 text-[12px] text-[#ff9f0a]">{plan.error}</p>}
-      <p className="mt-1 text-[13px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}. Kreditka a společný Revolut se do osobní hotovosti nepočítají.</p>
+      <p className="mt-1 text-[13px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}. Kreditka se do hotovosti nepočítá.</p>
 
       <Sheet open={editing != null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent title={editing ? ACCOUNT_LABELS[editing] : "Účet"} description="Nový zůstatek. Starší řádek zůstane.">

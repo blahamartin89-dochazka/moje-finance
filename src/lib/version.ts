@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v36";
+export const APP_VERSION = "muj-zivot-v37";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 37, text: "Revolut (společný) je v Kolik mám u ostatních účtů a počítá se do volných peněz i rezervy." },
   { version: 36, text: "V Kolik mám je zvlášť i Revolut (společný), mimo osobní hotovost." },
   { version: 35, text: "Zůstatek Revolutu počítá jen tvůj osobní (Mastercard), společnou Visu vynechává." },
   { version: 34, text: "Zůstatek Revolutu se sám dopočítává z plateb ze zkratky a dobití z ČSOB." },
