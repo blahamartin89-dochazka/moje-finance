@@ -5,6 +5,7 @@ import {
   balanceIsStale,
   bitcoinValueCzk,
   installmentDates,
+  adjustedRevolutBalance,
   latestBalance,
   netWealth,
   fixationDate,
@@ -103,6 +104,33 @@ describe("account balances", () => {
     expect(showFixationReminder("2029-11-07", now)).toBe(false);
     expect(showFixationReminder("2027-06-01", now)).toBe(true);
     expect(fixationDate("Sazba 2,29 %. fixace:2029-11-07")).toBe("2029-11-07");
+  });
+
+  it("moves the saved Revolut balance by later card payments and bank top-ups", () => {
+    const baseline = { balance_czk: 6000, taken_at: "2026-12-01T08:00:00Z", created_at: "2026-12-01T08:00:00Z" };
+    const ok = (czk: number) => () => ({ status: "ok" as const, czk });
+    const result = adjustedRevolutBalance(
+      baseline,
+      [
+        { booked_at: "2026-11-30T10:00:00Z", amount: 500, account: "Revolut", merchant: "Shop", direction: "out", duplicate_of: null },
+        { booked_at: "2026-12-02T10:00:00Z", amount: 100.1, account: "Revolut", merchant: "Shop", direction: "out", duplicate_of: null },
+        { booked_at: "2026-12-03T10:00:00Z", amount: 40, account: "Revolut", merchant: "Refund", direction: "in", duplicate_of: null },
+        { booked_at: "2026-12-04T10:00:00Z", amount: 20, account: "Revolut", merchant: "Hidden", direction: "out", duplicate_of: "other" },
+        { booked_at: "2026-12-05T10:00:00Z", amount: 1000, account: "ČSOB", merchant: "Revolut**3978* Dublin IE", direction: "out", duplicate_of: null },
+        { booked_at: "2026-12-06T10:00:00Z", amount: 50, account: "Air Bank", merchant: "Albert", direction: "out", duplicate_of: null },
+      ],
+      (tx) => ({ status: "ok", czk: tx.amount }),
+    );
+    expect(result.balance).toBe(Math.round((6000 - 100.1 + 40 + 1000) * 100) / 100);
+    expect(result.pending).toBe(false);
+    expect(adjustedRevolutBalance(null, [], ok(1)).balance).toBeNull();
+    const waiting = adjustedRevolutBalance(
+      baseline,
+      [{ booked_at: "2026-12-02T10:00:00Z", amount: 10, account: "Revolut", merchant: "PLN", direction: "out", duplicate_of: null }],
+      () => ({ status: "pending" }),
+    );
+    expect(waiting.balance).toBe(6000);
+    expect(waiting.pending).toBe(true);
   });
 
   it("reads a typed crown amount, including a minus", () => {

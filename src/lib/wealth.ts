@@ -20,6 +20,61 @@ export type AccountBalance = {
   created_at: string;
 };
 
+export type RevolutMove = {
+  booked_at: string;
+  amount: number;
+  currency?: string | null;
+  account: string | null;
+  merchant: string | null;
+  direction: string;
+  duplicate_of: string | null;
+};
+
+export type RevolutQuote = { status: "ok"; czk: number } | { status: "pending" } | { status: "skip" };
+
+function touchesRevolut(tx: Pick<RevolutMove, "account" | "merchant" | "direction">): boolean {
+  const account = (tx.account || "").toLowerCase();
+  const merchant = (tx.merchant || "").toLowerCase();
+  if (account.includes("revolut")) return tx.direction === "in" || tx.direction === "out";
+  return tx.direction === "out" && merchant.includes("revolut");
+}
+
+/** How a later payment changes the saved Revolut balance. Top-ups from another bank are incoming. */
+export function revolutSignedCzk(tx: Pick<RevolutMove, "account" | "merchant" | "direction">, czk: number): number {
+  const account = (tx.account || "").toLowerCase();
+  if (account.includes("revolut")) {
+    if (tx.direction === "out") return -czk;
+    if (tx.direction === "in") return czk;
+    return 0;
+  }
+  if (tx.direction === "out" && (tx.merchant || "").toLowerCase().includes("revolut")) return czk;
+  return 0;
+}
+
+export function adjustedRevolutBalance(
+  baseline: Pick<AccountBalance, "balance_czk" | "taken_at"> | null,
+  transactions: RevolutMove[],
+  quote: (tx: RevolutMove) => RevolutQuote,
+): { balance: number | null; pending: boolean } {
+  if (!baseline) return { balance: null, pending: false };
+  const since = new Date(baseline.taken_at).getTime();
+  let balance = baseline.balance_czk;
+  let pending = false;
+  for (const tx of transactions) {
+    if (tx.duplicate_of) continue;
+    if (!(new Date(tx.booked_at).getTime() > since)) continue;
+    if (!touchesRevolut(tx)) continue;
+    const rated = quote(tx);
+    if (rated.status === "pending") {
+      pending = true;
+      continue;
+    }
+    if (rated.status === "skip") continue;
+    balance = Math.round((balance + revolutSignedCzk(tx, rated.czk)) * 100) / 100;
+  }
+  return { balance: Math.round(balance * 100) / 100, pending };
+}
+
 export function latestBalance(rows: AccountBalance[], account: string): AccountBalance | null {
   let best: AccountBalance | null = null;
   for (const row of rows) {

@@ -96,6 +96,7 @@ export function HomeScreen({
         signedIn={signedIn}
         active={active}
         snapshots={holdings}
+        transactions={state.transactions}
         trades={bitcoin.trades}
         cryptoHoldings={bitcoin.holdings}
         month={month}

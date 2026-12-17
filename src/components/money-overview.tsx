@@ -6,6 +6,9 @@ import { Sheet, SheetContent } from "./ui/sheet";
 import { useBtcPrice } from "./use-btc-price";
 import { formatCzechDate } from "@/lib/cz-money";
 import { formatKc } from "@/lib/format";
+import { crownQuote } from "@/lib/fx";
+import { useFx } from "./fx-provider";
+import type { Transaction } from "@/lib/types";
 import { bitcoinReport, type CryptoHolding, type CryptoTrade } from "@/lib/crypto-trades";
 import { newestSnapshot, type SnapshotStamp } from "@/lib/t212-tax";
 import { getSupabase } from "@/lib/supabase";
@@ -17,6 +20,7 @@ import {
   bitcoinValueCzk,
   fixationDate,
   leftAfterUpcoming,
+  adjustedRevolutBalance,
   latestBalance,
   netWealth,
   parseSignedCrowns,
@@ -41,6 +45,7 @@ export function MoneyOverview({
   signedIn,
   active,
   snapshots,
+  transactions,
   trades,
   cryptoHoldings,
   month,
@@ -51,6 +56,7 @@ export function MoneyOverview({
   signedIn: boolean;
   active: boolean;
   snapshots: SnapshotStamp[];
+  transactions: Transaction[];
   trades: CryptoTrade[];
   cryptoHoldings: CryptoHolding[];
   month: string;
@@ -58,6 +64,7 @@ export function MoneyOverview({
   onOpenInvestice: () => void;
 }) {
   const balances = useAccountBalances(active && signedIn);
+  const fx = useFx();
   const plan = useUpcoming(active && signedIn);
   const price = useBtcPrice();
   const report = bitcoinReport(trades, cryptoHoldings, month);
@@ -68,9 +75,19 @@ export function MoneyOverview({
     const row = latestBalance(balances.rows, account);
     return { account, row };
   });
+  const revolutRow = lines.find((line) => line.account === "revolut")?.row ?? null;
+  const revolut = adjustedRevolutBalance(revolutRow, transactions, (tx) => {
+    const quote = crownQuote(tx.amount, tx.currency, tx.booked_at, fx);
+    if (quote.status === "loading") return { status: "pending" };
+    if (quote.status === "unknown") return { status: "skip" };
+    return { status: "ok", czk: quote.czk };
+  });
   const cash = newestSnapshot(snapshots, "hotovost_t212");
   const shares = newestSnapshot(snapshots, "akcie");
-  const free = sumKnown([...lines.map((line) => line.row?.balance_czk ?? null), cash?.value_czk ?? null]);
+  const free = sumKnown([
+    ...lines.map((line) => (line.account === "revolut" ? revolut.balance : line.row?.balance_czk ?? null)),
+    cash?.value_czk ?? null,
+  ]);
   const invested = sumKnown([shares?.value_czk ?? null, bitcoinCzk]);
   const gross = sumKnown([free, invested]);
   const owed = remainingDebt(plan.installments);
@@ -94,9 +111,10 @@ export function MoneyOverview({
           <AccountLine
             key={line.account}
             account={line.account}
-            amount={line.row?.balance_czk ?? null}
+            amount={line.account === "revolut" ? revolut.balance : line.row?.balance_czk ?? null}
             updatedAt={line.row?.taken_at ?? null}
             now={now}
+            detail={line.account === "revolut" && revolut.pending ? "kurz se načítá" : undefined}
             onEdit={() => setEditing(line.account)}
           />
         ))}
@@ -178,17 +196,19 @@ function AccountLine({
   updatedAt,
   now,
   onEdit,
+  detail,
 }: {
   account: AccountId;
   amount: number | null;
   updatedAt: string | null;
   now: Date;
   onEdit: () => void;
+  detail?: string;
 }) {
   if (account === "revolut") {
     return (
       <button type="button" onClick={onEdit} className="flex min-h-11 w-full items-center justify-between gap-3 py-1 text-left">
-        <LineText label={ACCOUNT_LABELS[account]} updatedAt={updatedAt} now={now} />
+        <LineText label={ACCOUNT_LABELS[account]} updatedAt={updatedAt} now={now} detail={detail} />
         <span className="flex items-center gap-2">
           <span className="text-[17px] font-semibold tabular-nums">{money(amount)}</span>
           <span className="text-[14px] font-semibold text-[#007AFF]">Upravit</span>
@@ -198,7 +218,7 @@ function AccountLine({
   }
   return (
     <div className="flex min-h-11 items-center justify-between gap-3 py-1">
-      <LineText label={ACCOUNT_LABELS[account]} updatedAt={updatedAt} now={now} />
+      <LineText label={ACCOUNT_LABELS[account]} updatedAt={updatedAt} now={now} detail={detail} />
       <span className="flex items-center gap-2">
         <span className="text-[17px] font-semibold tabular-nums">{money(amount)}</span>
         <button type="button" onClick={onEdit} className="min-h-11 px-1 text-[14px] font-semibold text-[#007AFF]">
