@@ -1,27 +1,39 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
+import { debtOverview, debtPillDetail, formatPoints, type DebtRecord } from "@/lib/debt-detail";
 import { financeScore } from "@/lib/score";
+import type { DebtInstallment } from "@/lib/wealth";
 
 export function ScoreCard({
   freeCash,
+  bankCash,
   income,
   spent,
   livingBudget,
   invested,
   owed,
+  debts,
+  installments,
+  onOpenDebts,
 }: {
   freeCash: number | null;
+  bankCash: number | null;
   income: number;
   spent: number;
   livingBudget: number;
   invested: number | null;
   owed: number | null;
+  debts: DebtRecord[];
+  installments: DebtInstallment[];
+  onOpenDebts: () => void;
 }) {
-  const result = financeScore({ freeCash, income, spent, livingBudget, invested, owed });
+  const result = financeScore({ freeCash, bankCash, income, spent, livingBudget, invested, owed });
   const score = result.score ?? 0;
   const radius = 28;
   const circ = 2 * Math.PI * radius;
   const dash = result.score == null ? 0 : (score / 100) * circ;
+  const overview = debtOverview(debts, installments);
 
   return (
     <section className="surface mt-3 px-4 py-4">
@@ -46,17 +58,42 @@ export function ScoreCard({
         </svg>
         <div>
           <p className="text-[28px] leading-none font-bold tracking-[-0.03em]">{result.verdict}</p>
-          <p className="mt-1 text-[13px] text-[#8e8e93]">Skóre z tvých zůstatků, měsíce, investic a dluhů.</p>
+          <p className="mt-1 text-[13px] text-[#8e8e93]">
+            {result.score == null ? "Skóre z tvých zůstatků, měsíce, investic a dluhů." : `Celkem ${formatPoints(result.score)}`}
+          </p>
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        {result.pillars.map((pillar) => (
-          <div key={pillar.id} className="rounded-2xl bg-[#f6f6f8] px-3 py-2">
-            <p className="text-[12px] font-semibold text-[#8e8e93]">{pillar.label}</p>
-            <p className="text-[15px] font-bold tabular-nums">{pillar.score == null ? "—" : pillar.score}</p>
-            <p className="text-[12px] leading-snug text-[#8e8e93]">{pillar.detail}</p>
-          </div>
-        ))}
+        {result.pillars.map((pillar) => {
+          const detail = pillar.id === "dluhy" ? debtPillDetail(overview, owed) : pillar.detail;
+          const body = (
+            <>
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold text-[#8e8e93]">{pillar.label}</span>
+                {pillar.id === "dluhy" && <ChevronRight size={16} className="text-[#c7c7cc]" />}
+              </span>
+              <span className="block text-[15px] font-bold tabular-nums">{formatPoints(pillar.score)}</span>
+              <span className="block text-[12px] leading-snug text-[#8e8e93]">{detail}</span>
+            </>
+          );
+          if (pillar.id === "dluhy") {
+            return (
+              <button
+                key={pillar.id}
+                type="button"
+                onClick={onOpenDebts}
+                className="min-h-11 rounded-2xl bg-[#f6f6f8] px-3 py-2 text-left"
+              >
+                {body}
+              </button>
+            );
+          }
+          return (
+            <div key={pillar.id} className="rounded-2xl bg-[#f6f6f8] px-3 py-2">
+              {body}
+            </div>
+          );
+        })}
       </div>
     </section>
   );

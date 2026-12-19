@@ -52,6 +52,7 @@ export type MoneyPicture = {
   pending: boolean;
   balances: AccountBalance[];
   recurring: RecurringPayment[];
+  debts: Array<{ id: string; creditor: string; label: string }>;
   installments: Array<DebtInstallment & { name: string }>;
 };
 
@@ -67,6 +68,7 @@ export function MoneyOverview({
   reloadKey = 0,
   onPicture,
   chart,
+  onOpenDebts,
   onOpenInvestice,
 }: {
   now: Date;
@@ -80,6 +82,7 @@ export function MoneyOverview({
   reloadKey?: number;
   onPicture?: (picture: MoneyPicture) => void;
   chart?: ReactNode;
+  onOpenDebts?: () => void;
   onOpenInvestice: () => void;
 }) {
   const balances = useAccountBalances(active && signedIn, reloadKey);
@@ -143,9 +146,10 @@ export function MoneyOverview({
       pending: revolut.pending || joint.pending,
       balances: balances.rows,
       recurring: plan.recurring,
+      debts: plan.debts,
       installments: namedInstallments,
     });
-  }, [bankCash, free, invested, bitcoinCzk, owed, plan.error, plan.recurring, namedInstallments, revolut.pending, joint.pending, balances.rows, onPicture]);
+  }, [bankCash, free, invested, bitcoinCzk, owed, plan.error, plan.recurring, plan.debts, namedInstallments, revolut.pending, joint.pending, balances.rows, onPicture]);
 
   return (
     <>
@@ -208,7 +212,9 @@ export function MoneyOverview({
         <span className="tabular-nums">{money(wealth)}</span>
       </p>
       {plan.error && <p className="mt-2 text-[12px] text-[#ff9f0a]">{plan.error}</p>}
-      <p className="mt-1 text-[13px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}. Kreditka se do hotovosti nepočítá.</p>
+      <button type="button" onClick={onOpenDebts} className="mt-1 flex min-h-11 w-full items-center text-left text-[13px] text-[#8e8e93]">
+        Dluhy zbývá {formatKc(owed)}. Kreditka se do hotovosti nepočítá.
+      </button>
 
       <Sheet open={editing != null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent title={editing ? ACCOUNT_LABELS[editing] : "Účet"} description="Nový zůstatek. Starší řádek zůstane.">
@@ -236,6 +242,7 @@ export function MoneyOverview({
       owed={owed}
       now={now}
       signedIn={signedIn}
+      onOpenDebts={onOpenDebts}
       onChanged={() => void plan.refresh()}
     />
     </>
@@ -376,6 +383,7 @@ function ComingUp({
   owed,
   now,
   signedIn,
+  onOpenDebts,
   onChanged,
 }: {
   items: UpcomingItem[];
@@ -387,6 +395,7 @@ function ComingUp({
   owed: number;
   now: Date;
   signedIn: boolean;
+  onOpenDebts?: () => void;
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -396,22 +405,27 @@ function ComingUp({
   const fixOn = fixationDate(mortgage?.note ?? null);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="surface mt-3 w-full px-4 py-3 text-left">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="text-[15px] font-semibold">Co mě čeká</span>
-          <span className="text-[12px] text-[#8e8e93]">30 dní</span>
-        </span>
-        {preview.length === 0 && <span className="mt-2 block text-[14px] text-[#8e8e93]">Nejbližších 30 dní nic.</span>}
-        {preview.map((item) => (
-          <span key={item.id} className="mt-2 flex items-baseline justify-between gap-3 text-[15px]">
-            <span className="min-w-0 truncate">{shortDate(item.date)} {item.name}</span>
-            <span className="shrink-0 font-semibold tabular-nums">{formatKc(item.amount_czk)}</span>
+      <div className="surface mt-3 w-full px-4 py-3">
+        <button type="button" onClick={() => setOpen(true)} className="w-full text-left">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="text-[15px] font-semibold">Co mě čeká</span>
+            <span className="text-[12px] text-[#8e8e93]">30 dní</span>
           </span>
-        ))}
-        {items.length > preview.length && <span className="mt-1 block text-[12px] text-[#8e8e93]">a další {items.length - preview.length}</span>}
-        <span className="mt-2 block text-[14px] font-semibold tabular-nums">Celkem {formatKc(total)} · zůstane {money(stays)}</span>
-        <span className="mt-1 block text-[12px] text-[#8e8e93]">Dluhy zbývá {formatKc(owed)}</span>
-      </button>
+          {preview.length === 0 && <span className="mt-2 block text-[14px] text-[#8e8e93]">Nejbližších 30 dní nic.</span>}
+          {preview.map((item) => (
+            <span key={item.id} className="mt-2 flex items-baseline justify-between gap-3 text-[15px]">
+              <span className="min-w-0 truncate">{shortDate(item.date)} {item.name}</span>
+              <span className="shrink-0 font-semibold tabular-nums">{formatKc(item.amount_czk)}</span>
+            </span>
+          ))}
+          {items.length > preview.length && <span className="mt-1 block text-[12px] text-[#8e8e93]">a další {items.length - preview.length}</span>}
+          <span className="mt-2 block text-[14px] font-semibold tabular-nums">Celkem {formatKc(total)} · zůstane {money(stays)}</span>
+        </button>
+        <button type="button" onClick={onOpenDebts} className="mt-1 flex min-h-11 w-full items-center justify-between text-left text-[13px] font-semibold text-[#007AFF]">
+          <span>Dluhy zbývá {formatKc(owed)}</span>
+          <span aria-hidden="true">›</span>
+        </button>
+      </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent title="Co mě čeká" description="Trvalé příkazy, hypotéka a splátky.">
           <p className="text-[14px] font-semibold">Nejbližších 30 dní · {formatKc(total)}</p>
@@ -444,7 +458,10 @@ function ComingUp({
           {fixOn && showFixationReminder(fixOn, now) && (
             <p className="mt-2 text-[13px] text-[#ff9f0a]">Fixace hypotéky končí {shortDate(fixOn)}</p>
           )}
-          <p className="mt-3 text-[14px] font-semibold">Dluhy · zbývá {formatKc(owed)}</p>
+          <button type="button" onClick={onOpenDebts} className="mt-3 flex min-h-11 w-full items-center justify-between text-left text-[14px] font-semibold text-[#007AFF]">
+            <span>Dluhy · zbývá {formatKc(owed)}</span>
+            <span aria-hidden="true">›</span>
+          </button>
           <ul className="mt-1">
             {installments.map((row) => (
               <li key={row.id} className="flex min-h-11 items-center justify-between gap-3 text-[15px]">
