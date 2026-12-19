@@ -18,10 +18,10 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function verdictFor(score: number): string {
-  if (score >= 80) return "Skvěle";
-  if (score >= 60) return "Dobře";
-  if (score >= 40) return "Pozor";
-  return "Kritické";
+  if (score >= 85) return "Skvěle";
+  if (score >= 70) return "Dobře";
+  if (score >= 50) return "Jde to";
+  return "Pozor";
 }
 
 /**
@@ -85,7 +85,7 @@ export function financeScore(input: {
     },
     {
       id: "bilance",
-      label: "Měsíc",
+      label: "Bilance",
       score: balance,
       detail:
         input.income > 0

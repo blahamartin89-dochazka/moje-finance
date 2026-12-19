@@ -40,7 +40,7 @@ export function MoreMenu({
     void Promise.all([
       supabase.from("finance_contracts").select("id,title,finance_contract_terms(cancel_deadline,end_date,fixation_end,extracted_at)"),
       supabase.from("finance_debts").select("id,label"),
-      supabase.from("finance_debt_installments").select("debt_id,due_date,paid_at"),
+      supabase.from("finance_debt_installments").select("debt_id,due_date,amount_czk,paid_at"),
     ]).then(([contractRes, debtRes, installmentRes]) => {
       if (cancelled) return;
       const rows = (contractRes.data ?? []) as Array<{
@@ -62,8 +62,8 @@ export function MoreMenu({
           if (when && withinDays(when, now, 60)) dates.push({ when, text: row.title });
         }
       }
-      for (const row of (installmentRes.data ?? []) as Array<{ debt_id: string; due_date: string; paid_at: string | null }>) {
-        if (row.paid_at) continue;
+      for (const row of (installmentRes.data ?? []) as Array<{ debt_id: string; due_date: string; amount_czk: number | string; paid_at: string | null }>) {
+        if (row.paid_at || Number(row.amount_czk) <= 0) continue;
         const when = String(row.due_date).slice(0, 10);
         if (!withinDays(when, now, 60)) continue;
         dates.push({ when, text: debts.get(row.debt_id) ?? "Splátka" });
@@ -167,7 +167,7 @@ export function UpcomingScreen({
         ((debtRes.data ?? []) as Array<{ id: string; creditor: string; label: string }>).map((row) => [row.id, `${row.creditor} · ${row.label}`]),
       );
       for (const row of (installmentRes.data ?? []) as Array<{ debt_id: string; due_date: string; amount_czk: number | string; paid_at: string | null }>) {
-        if (row.paid_at) continue;
+        if (row.paid_at || Number(row.amount_czk) <= 0) continue;
         const when = String(row.due_date).slice(0, 10);
         if (!withinDays(when, now, 60)) continue;
         dates.push({

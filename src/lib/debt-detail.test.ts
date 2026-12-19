@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { debtOverview, debtPillDetail, debtScoreExplanation, formatPoints } from "./debt-detail";
 
-const debt = { id: "hc", creditor: "Home Credit", label: "Nákup na 1/4" };
+const debt = { id: "hc", creditor: "Home Credit", label: "Nákup na 1/4", note: null };
 const installments = [
   { id: "1", debt_id: "hc", due_date: "2027-01-20", amount_czk: 4861, paid_at: null },
   { id: "2", debt_id: "hc", due_date: "2027-02-20", amount_czk: 4861, paid_at: null },

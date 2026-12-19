@@ -126,7 +126,7 @@ export type DebtInstallment = {
 
 export function unpaidInstallments(rows: DebtInstallment[]): DebtInstallment[] {
   return rows
-    .filter((row) => !row.paid_at)
+    .filter((row) => !row.paid_at && row.amount_czk > 0)
     .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id.localeCompare(b.id));
 }
 

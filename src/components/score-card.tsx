@@ -5,6 +5,14 @@ import { debtOverview, debtPillDetail, formatPoints, type DebtRecord } from "@/l
 import { financeScore } from "@/lib/score";
 import type { DebtInstallment } from "@/lib/wealth";
 
+const BANDS = [
+  { from: 0, to: 25, color: "#ff3b30" },
+  { from: 25, to: 50, color: "#ff9500" },
+  { from: 50, to: 70, color: "#ffcc00" },
+  { from: 70, to: 85, color: "#a8e063" },
+  { from: 85, to: 100, color: "#34c759" },
+];
+
 export function ScoreCard({
   freeCash,
   bankCash,
@@ -29,40 +37,12 @@ export function ScoreCard({
   onOpenDebts: () => void;
 }) {
   const result = financeScore({ freeCash, bankCash, income, spent, livingBudget, invested, owed });
-  const score = result.score ?? 0;
-  const radius = 28;
-  const circ = 2 * Math.PI * radius;
-  const dash = result.score == null ? 0 : (score / 100) * circ;
   const overview = debtOverview(debts, installments);
 
   return (
     <section className="surface mt-3 px-4 py-4">
       <h2 className="text-[15px] font-semibold text-[#8e8e93]">Jak mi to jde</h2>
-      <div className="mt-2 flex items-center gap-4">
-        <svg viewBox="0 0 72 72" className="h-[72px] w-[72px] shrink-0" aria-hidden="true">
-          <circle cx="36" cy="36" r={radius} fill="none" stroke="#e5e5ea" strokeWidth="7" />
-          <circle
-            cx="36"
-            cy="36"
-            r={radius}
-            fill="none"
-            stroke="#007AFF"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeDasharray={`${dash} ${circ}`}
-            transform="rotate(-90 36 36)"
-          />
-          <text x="36" y="40" textAnchor="middle" fontSize="16" fontWeight="700" fill="#1c1c1e">
-            {result.score == null ? "—" : result.score}
-          </text>
-        </svg>
-        <div>
-          <p className="text-[28px] leading-none font-bold tracking-[-0.03em]">{result.verdict}</p>
-          <p className="mt-1 text-[13px] text-[#8e8e93]">
-            {result.score == null ? "Skóre z tvých zůstatků, měsíce, investic a dluhů." : `Celkem ${formatPoints(result.score)}`}
-          </p>
-        </div>
-      </div>
+      <ScoreGauge score={result.score} verdict={result.verdict} />
       <div className="mt-3 grid grid-cols-2 gap-2">
         {result.pillars.map((pillar) => {
           const detail = pillar.id === "dluhy" ? debtPillDetail(overview, owed) : pillar.detail;
@@ -78,12 +58,7 @@ export function ScoreCard({
           );
           if (pillar.id === "dluhy") {
             return (
-              <button
-                key={pillar.id}
-                type="button"
-                onClick={onOpenDebts}
-                className="min-h-11 rounded-2xl bg-[#f6f6f8] px-3 py-2 text-left"
-              >
+              <button key={pillar.id} type="button" onClick={onOpenDebts} className="min-h-11 rounded-2xl bg-[#f6f6f8] px-3 py-2 text-left">
                 {body}
               </button>
             );
@@ -97,4 +72,47 @@ export function ScoreCard({
       </div>
     </section>
   );
+}
+
+function ScoreGauge({ score, verdict }: { score: number | null; verdict: string }) {
+  const cx = 110;
+  const cy = 108;
+  const radius = 78;
+  const value = score ?? 0;
+  const angle = 180 - (Math.min(100, Math.max(0, value)) / 100) * 180;
+  const needle = point(cx, cy, radius - 16, angle);
+
+  return (
+    <div className="mt-1 flex flex-col items-center">
+      <svg viewBox="0 0 220 128" className="h-[128px] w-full max-w-[280px]" role="img" aria-label={score == null ? "Skóre zatím není" : `Skóre ${score} ze 100`}>
+        {BANDS.map((band) => (
+          <path
+            key={band.from}
+            d={arc(cx, cy, radius, band.from, band.to)}
+            fill="none"
+            stroke={band.color}
+            strokeWidth="14"
+            strokeLinecap="butt"
+          />
+        ))}
+        {score != null && <line x1={cx} y1={cy} x2={needle.x} y2={needle.y} stroke="#1c1c1e" strokeWidth="3" strokeLinecap="round" />}
+        <circle cx={cx} cy={cy} r="6" fill="#1c1c1e" />
+        <text x="18" y="124" fill="#8e8e93" fontSize="11">0</text>
+        <text x="196" y="124" fill="#8e8e93" fontSize="11">100</text>
+      </svg>
+      <p className="-mt-2 text-[34px] leading-none font-bold tabular-nums">{score == null ? "—" : score}</p>
+      <p className="mt-1 rounded-full bg-[#f2f2f7] px-3 py-1 text-[15px] font-semibold">{verdict}</p>
+    </div>
+  );
+}
+
+function point(cx: number, cy: number, radius: number, angle: number) {
+  const rad = (angle * Math.PI) / 180;
+  return { x: cx + radius * Math.cos(rad), y: cy - radius * Math.sin(rad) };
+}
+
+function arc(cx: number, cy: number, radius: number, from: number, to: number): string {
+  const start = point(cx, cy, radius, 180 - (from / 100) * 180);
+  const end = point(cx, cy, radius, 180 - (to / 100) * 180);
+  return `M ${start.x} ${start.y} A ${radius} ${radius} 0 0 1 ${end.x} ${end.y}`;
 }
