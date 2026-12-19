@@ -1,8 +1,12 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v37";
+export const APP_VERSION = "muj-zivot-v38";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 38, text: "Na Přehledu je tlačítko Aktualizovat, finanční skóre a křivka vývoje v čase." },
+  { version: 38, text: "Na Přehledu je semafor „Můžu utrácet?“ a rychlá kalkulačka „Můžu si to dovolit?“." },
+  { version: 38, text: "Kategorie mají graf a řazení od největší útraty po nejmenší." },
+  { version: 38, text: "V sekci Více hned vidíš přehled smluv, termínů a výplaty." },
   { version: 37, text: "Revolut (společný) je v Kolik mám u ostatních účtů a počítá se do volných peněz i rezervy." },
   { version: 36, text: "V Kolik mám je zvlášť i Revolut (společný), mimo osobní hotovost." },
   { version: 35, text: "Zůstatek Revolutu počítá jen tvůj osobní (Mastercard), společnou Visu vynechává." },

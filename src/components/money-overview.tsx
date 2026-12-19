@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { useBtcPrice } from "./use-btc-price";
@@ -42,6 +42,19 @@ import {
 
 const BALANCE_COLUMNS = "account,balance_czk,taken_at,created_at";
 
+export type MoneyPicture = {
+  bankCash: number | null;
+  freeCash: number | null;
+  invested: number | null;
+  bitcoinCzk: number | null;
+  owed: number | null;
+  debtsKnown: boolean;
+  pending: boolean;
+  balances: AccountBalance[];
+  recurring: RecurringPayment[];
+  installments: Array<DebtInstallment & { name: string }>;
+};
+
 export function MoneyOverview({
   now,
   signedIn,
@@ -51,7 +64,9 @@ export function MoneyOverview({
   trades,
   cryptoHoldings,
   month,
-  bitcoinMonthCzk,
+  reloadKey = 0,
+  onPicture,
+  chart,
   onOpenInvestice,
 }: {
   now: Date;
@@ -62,13 +77,15 @@ export function MoneyOverview({
   trades: CryptoTrade[];
   cryptoHoldings: CryptoHolding[];
   month: string;
-  bitcoinMonthCzk: number;
+  reloadKey?: number;
+  onPicture?: (picture: MoneyPicture) => void;
+  chart?: ReactNode;
   onOpenInvestice: () => void;
 }) {
-  const balances = useAccountBalances(active && signedIn);
+  const balances = useAccountBalances(active && signedIn, reloadKey);
   const fx = useFx();
-  const plan = useUpcoming(active && signedIn);
-  const price = useBtcPrice();
+  const plan = useUpcoming(active && signedIn, reloadKey);
+  const price = useBtcPrice(reloadKey);
   const report = bitcoinReport(trades, cryptoHoldings, month);
   const bitcoinCzk = bitcoinValueCzk(report.holdingBtc, price?.czk ?? null);
   const [editing, setEditing] = useState<AccountId | null>(null);
@@ -99,13 +116,36 @@ export function MoneyOverview({
   const owed = remainingDebt(plan.installments);
   const wealth = netWealth(gross, owed, !plan.error);
   const progress = reserveProgress(free);
-  const namedInstallments = plan.installments.map((row) => ({
-    ...row,
-    name: plan.debts.find((debt) => debt.id === row.debt_id)?.label ?? "Splátka",
-  }));
+  const namedInstallments = useMemo(
+    () =>
+      plan.installments.map((row) => ({
+        ...row,
+        name: plan.debts.find((debt) => debt.id === row.debt_id)?.label ?? "Splátka",
+      })),
+    [plan.installments, plan.debts],
+  );
   const soon = upcomingItems(plan.recurring, namedInstallments, now);
   const soonTotal = upcomingTotal(soon);
   const stays = leftAfterUpcoming(free, soonTotal);
+  const bankCash = sumKnown([
+    ...lines.map((line) => (line.account === "revolut" ? revolut.balance : line.row?.balance_czk ?? null)),
+    joint.balance,
+  ]);
+
+  useEffect(() => {
+    onPicture?.({
+      bankCash,
+      freeCash: free,
+      invested,
+      bitcoinCzk,
+      owed: plan.error ? null : owed,
+      debtsKnown: !plan.error,
+      pending: revolut.pending || joint.pending,
+      balances: balances.rows,
+      recurring: plan.recurring,
+      installments: namedInstallments,
+    });
+  }, [bankCash, free, invested, bitcoinCzk, owed, plan.error, plan.recurring, namedInstallments, revolut.pending, joint.pending, balances.rows, onPicture]);
 
   return (
     <>
@@ -156,17 +196,13 @@ export function MoneyOverview({
         </div>
       </div>
 
-      <button type="button" onClick={onOpenInvestice} className="mt-4 flex min-h-11 w-full items-center text-left text-[15px] font-semibold text-[#007AFF]">
-        Investice
+      <button type="button" onClick={onOpenInvestice} className="mt-4 flex min-h-11 w-full items-center justify-between gap-3 text-left">
+        <span>
+          <span className="block text-[15px] font-semibold text-[#007AFF]">Investice</span>
+          <span className="block text-[12px] text-[#8e8e93]">Akcie, ETF a Bitcoin jsou na záložce Investice</span>
+        </span>
+        <span className="text-[17px] font-semibold tabular-nums">{money(invested)}</span>
       </button>
-      <AmountLine label="Akcie a ETF" amount={shares?.value_czk ?? null} updatedAt={shares?.taken_at ?? shares?.created_at ?? null} now={now} />
-      <AmountLine
-        label="Bitcoin"
-        amount={bitcoinCzk}
-        updatedAt={report.holdingAsOf}
-        now={now}
-        detail={bitcoinMonthCzk > 0 ? `tento měsíc ${formatKc(bitcoinMonthCzk)}` : undefined}
-      />
       <p className="mt-3 flex min-h-11 items-center justify-between gap-3 border-t border-black/[0.06] text-[17px] font-bold">
         <span>Čistý majetek</span>
         <span className="tabular-nums">{money(wealth)}</span>
@@ -189,6 +225,7 @@ export function MoneyOverview({
         </SheetContent>
       </Sheet>
     </section>
+    {chart}
     <ComingUp
       items={soon}
       total={soonTotal}
@@ -527,7 +564,7 @@ async function markPaid(id: string, paid: boolean, signedIn: boolean, onChanged:
   if (!updated.error) onChanged();
 }
 
-function useUpcoming(enabled: boolean) {
+function useUpcoming(enabled: boolean, reloadKey = 0) {
   const [recurring, setRecurring] = useState<RecurringPayment[]>([]);
   const [debts, setDebts] = useState<{ id: string; creditor: string; label: string }[]>([]);
   const [installments, setInstallments] = useState<DebtInstallment[]>([]);
@@ -572,7 +609,7 @@ function useUpcoming(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     void refresh();
-  }, [enabled, refresh]);
+  }, [enabled, refresh, reloadKey]);
   return { recurring, debts, installments, error, refresh };
 }
 
@@ -581,7 +618,7 @@ function shortDate(ymd: string): string {
   return `${Number(day)}. ${Number(month)}.${year ? ` ${year}` : ""}`;
 }
 
-function useAccountBalances(enabled: boolean) {
+function useAccountBalances(enabled: boolean, reloadKey = 0) {
   const [rows, setRows] = useState<AccountBalance[]>([]);
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
@@ -614,7 +651,7 @@ function useAccountBalances(enabled: boolean) {
       return;
     }
     void refresh();
-  }, [enabled, refresh]);
+  }, [enabled, refresh, reloadKey]);
 
   return { rows, refresh, error };
 }

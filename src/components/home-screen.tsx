@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
-import { formatCrown, formatKc, monthHeading, pragueMonthKey } from "@/lib/format";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Eye, EyeOff, RefreshCw } from "lucide-react";
+import { formatKc, monthHeading, pad2, pragueMonthKey, pragueParts, pragueYmd } from "@/lib/format";
 import { type HoldingSnapshot } from "@/lib/investments";
-import { categoryTotals, incomeReceived, spentInMonth, spentMeta } from "@/lib/select";
-import { useFx } from "./fx-provider";
+import { incomeReceived, spentInMonth } from "@/lib/select";
+import { nextPayday, obligationsUntilPayday } from "@/lib/spend-check";
+import { useFx, useFxRefresh } from "./fx-provider";
 import { useBitcoinBook } from "./use-bitcoin";
-import { bitcoinReport } from "@/lib/crypto-trades";
-import { MoneyOverview } from "./money-overview";
+import { MoneyOverview, type MoneyPicture } from "./money-overview";
+import { SpendCard } from "./spend-card";
+import { ScoreCard } from "./score-card";
+import { TrendChart } from "./trend-chart";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -20,9 +23,8 @@ export function HomeScreen({
   hideAmounts,
   onToggleAmounts,
   onOpenPlatby,
-  onOpenVyplata,
   onOpenInvestice,
-  onOpenCategory,
+  onRefreshData,
 }: {
   state: AppState;
   now: Date;
@@ -31,48 +33,66 @@ export function HomeScreen({
   hideAmounts: boolean;
   onToggleAmounts: () => void;
   onOpenPlatby: () => void;
-  onOpenVyplata: () => void;
   onOpenInvestice: () => void;
-  onOpenCategory: (id: string) => void;
+  onRefreshData: () => Promise<void>;
 }) {
   const [holdings, setHoldings] = useState<HoldingSnapshot[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [picture, setPicture] = useState<MoneyPicture | null>(null);
+  const refreshFx = useFxRefresh();
 
-  useEffect(() => {
-    if (!active || !signedIn) {
+  const loadHoldings = useCallback(async () => {
+    if (!signedIn) {
       setHoldings([]);
       return;
     }
     const supabase = getSupabase();
     if (!supabase) return;
-    let cancelled = false;
-    void supabase
-      .from("finance_holdings_snapshots")
-      .select("kind,taken_at,value_czk,created_at")
-      .then(({ data, error }) => {
-        if (cancelled || error || !data) return;
-        setHoldings(
-          (data as Array<HoldingSnapshot & { value_czk: number | string }>).map((row) => ({
-            kind: row.kind,
-            taken_at: String(row.taken_at).slice(0, 10),
-            created_at: row.created_at,
-            value_czk: Number(row.value_czk) || 0,
-          })),
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [active, signedIn]);
+    const { data, error } = await supabase.from("finance_holdings_snapshots").select("kind,taken_at,value_czk,created_at");
+    if (error || !data) return;
+    setHoldings(
+      (data as Array<HoldingSnapshot & { value_czk: number | string }>).map((row) => ({
+        kind: row.kind,
+        taken_at: String(row.taken_at).slice(0, 10),
+        created_at: row.created_at,
+        value_czk: Number(row.value_czk) || 0,
+      })),
+    );
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (!active) return;
+    void loadHoldings();
+  }, [active, loadHoldings, reloadKey]);
 
   const fx = useFx();
   const month = pragueMonthKey(now);
   const income = incomeReceived(state, month, fx);
   const spent = spentInMonth(state, month, fx);
-  const spentInfo = spentMeta(state, month, fx);
-  const left = Math.round(state.settings.living_budget - spent);
-  const bitcoin = useBitcoinBook(active && signedIn);
-  const bitcoinMonth = bitcoinReport(bitcoin.trades, bitcoin.holdings, month).monthBuyCzk;
-  const top = categoryTotals(state, month, fx).filter((item) => item.total !== 0).slice(0, 3);
+  const bitcoin = useBitcoinBook(active && signedIn, reloadKey);
+  const onPicture = useCallback((next: MoneyPicture) => setPicture(next), []);
+
+  const payday = nextPayday(state.transactions, now);
+  const obligations = useMemo(() => {
+    if (!picture) return { total: 0, horizonDays: 30 };
+    return obligationsUntilPayday(picture.recurring, picture.installments, now, payday);
+  }, [picture, now, payday]);
+
+  async function refreshAll() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([onRefreshData(), loadHoldings(), bitcoin.refresh(), refreshFx()]);
+      setReloadKey((key) => key + 1);
+      setUpdatedAt(new Date());
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const stamp = updatedAt ? pragueParts(updatedAt) : null;
 
   return (
     <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
@@ -91,72 +111,64 @@ export function HomeScreen({
         </button>
       </header>
 
-      <MoneyOverview
-        now={now}
-        signedIn={signedIn}
-        active={active}
-        snapshots={holdings}
-        transactions={state.transactions}
-        trades={bitcoin.trades}
-        cryptoHoldings={bitcoin.holdings}
-        month={month}
-        bitcoinMonthCzk={bitcoinMonth}
-        onOpenInvestice={onOpenInvestice}
+      <button
+        type="button"
+        onClick={() => void refreshAll()}
+        disabled={refreshing}
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[16px] font-semibold text-[#007AFF] disabled:opacity-60"
+      >
+        <RefreshCw size={18} className={refreshing ? "animate-spin" : ""} />
+        {refreshing ? "Aktualizuju…" : "Aktualizovat"}
+      </button>
+      <p className="mt-1 text-center text-[12px] text-[#8e8e93]">
+        {stamp ? `Aktualizováno ${pad2(stamp.hour)}:${pad2(stamp.minute)}` : "Zůstatky, platby, investice a kurzy"}
+      </p>
+
+      <SpendCard
+        totalCash={picture?.bankCash ?? null}
+        obligations={obligations.total}
+        payday={payday}
+        pending={picture?.pending ?? false}
       />
 
-      <div className="surface mt-3 overflow-hidden">
-        <StatButton label="Kolik přišlo" value={formatCrown(income, spentInfo.approx)} onClick={onOpenVyplata} />
-        <StatButton label="Kolik utraceno" value={formatCrown(spent, spentInfo.approx)} detail={spentInfo.pending ? "kurz se načítá" : undefined} onClick={onOpenPlatby} />
-        <StatButton
-          label="Kolik zbývá"
-          value={formatCrown(left, spentInfo.approx)}
-          detail={left < 0 ? `přes plán o ${formatKc(-left)}` : `z plánu ${formatKc(state.settings.living_budget)}`}
-          tone={left < 0 ? "bad" : "ok"}
-          onClick={onOpenPlatby}
+      <ScoreCard
+        freeCash={picture?.freeCash ?? null}
+        income={income}
+        spent={spent}
+        livingBudget={state.settings.living_budget}
+        invested={picture?.invested ?? null}
+        owed={picture?.debtsKnown ? picture.owed : null}
+      />
+
+      <div className="mt-3">
+        <MoneyOverview
+          now={now}
+          signedIn={signedIn}
+          active={active}
+          snapshots={holdings}
+          transactions={state.transactions}
+          trades={bitcoin.trades}
+          cryptoHoldings={bitcoin.holdings}
+          month={month}
+          reloadKey={reloadKey}
+          onPicture={onPicture}
+          onOpenInvestice={onOpenInvestice}
+          chart={
+            <TrendChart
+              balances={picture?.balances ?? []}
+              snapshots={holdings}
+              today={pragueYmd(now)}
+              liveCash={picture?.bankCash ?? null}
+              liveInvestments={picture?.bitcoinCzk ?? null}
+              btcOnlyToday={picture?.bitcoinCzk != null}
+            />
+          }
         />
       </div>
 
-      {top.length > 0 && (
-        <div className="surface mt-3 overflow-hidden">
-          <p className="px-4 pt-3 text-[13px] font-medium text-[#8e8e93]">Nejvíc tenhle měsíc</p>
-          {top.map(({ category, total, approx, pending }) => (
-            <button
-              key={category.id}
-              type="button"
-              onClick={() => onOpenCategory(category.id)}
-              className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left"
-            >
-              <span className="text-[16px] font-semibold">{category.label}</span>
-              <span className="font-semibold tabular-nums">{formatCrown(total, approx)}{pending ? " · kurz se načítá" : ""}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <button type="button" onClick={onOpenPlatby} className="mt-3 min-h-11 w-full px-1 text-left text-[13px] text-[#8e8e93]">
+        Tento měsíc přišlo {formatKc(income)} · utraceno {formatKc(spent)}
+      </button>
     </div>
   );
 }
-
-function StatButton({
-  label,
-  value,
-  detail,
-  tone = "ok",
-  onClick,
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-  tone?: "ok" | "bad";
-  onClick: () => void;
-}) {
-  return (
-    <button type="button" onClick={onClick} className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-black/[0.04] px-4 py-3 text-left last:border-b-0">
-      <span>
-        <span className="block text-[13px] font-medium text-[#8e8e93]">{label}</span>
-        {detail && <span className={`mt-0.5 block text-[13px] ${tone === "bad" ? "text-[#ff3b30]" : "text-[#8e8e93]"}`}>{detail}</span>}
-      </span>
-      <span className={`text-[22px] leading-none font-bold tabular-nums ${tone === "bad" ? "text-[#ff3b30]" : ""}`}>{value}</span>
-    </button>
-  );
-}
-

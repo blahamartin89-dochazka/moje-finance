@@ -457,11 +457,13 @@ export function FinanceApp() {
                 });
               }}
               onOpenPlatby={() => setTab("platby")}
-              onOpenVyplata={() => openMore("vyplata")}
               onOpenInvestice={() => setTab("investice")}
-              onOpenCategory={(id) => {
-                setTab("kategorie");
-                setCategoryId(id);
+              onRefreshData={async () => {
+                const current = stateRef.current;
+                if (!current) return;
+                const result = await trackSync(syncWithSupabase(current));
+                if (result.status === "ok") setState(result.state);
+                else if (result.status === "offline") setBanner("Offline. Ukazuju, co je uložené v telefonu.");
               }}
             />
           )}
@@ -555,13 +557,16 @@ export function FinanceApp() {
                     signedIn={Boolean(accountEmail)}
                     onOpen={(target) => {
                       if (target === "investice") setTab("investice");
-                      else setMorePage("smlouvy");
+                      else if (target === "prehled") {
+                        setMorePage(null);
+                        setTab("prehled");
+                      } else setMorePage("smlouvy");
                     }}
                   />
                 )}
               </div>
             ) : (
-              <MoreMenu onOpen={openMore} />
+              <MoreMenu state={state} now={now} signedIn={Boolean(accountEmail)} onOpen={openMore} />
             )
           )}
         </main>

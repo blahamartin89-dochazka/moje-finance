@@ -7,7 +7,7 @@ import { formatCrown, monthHeading } from "@/lib/format";
 import { CrownTotal } from "./money-amount";
 import { useFx } from "./fx-provider";
 import { INCOME_CATEGORY_ID } from "@/lib/categories";
-import { categoryBrowse, type CategoryBrowseRow } from "@/lib/select";
+import { categoryBrowse, categoryTotals, spentInMonth, type CategoryBrowseRow } from "@/lib/select";
 import type { AppState, Category } from "@/lib/types";
 
 export function CategoriesScreen({
@@ -21,9 +21,14 @@ export function CategoriesScreen({
   onOpen: (id: string) => void;
   onCreate: (categories: Category[]) => void;
 }) {
-  const browse = categoryBrowse(state, state.month, useFx());
+  const fx = useFx();
+  const browse = categoryBrowse(state, state.month, fx);
   const incomeRows = browse.visible.filter((row) => row.category.id === INCOME_CATEGORY_ID || row.category.parent_id === INCOME_CATEGORY_ID);
-  const spendingRows = browse.visible.filter((row) => row.category.id !== INCOME_CATEGORY_ID && row.category.parent_id !== INCOME_CATEGORY_ID);
+  const spendingRows = sortSpendingRows(
+    browse.visible.filter((row) => row.category.id !== INCOME_CATEGORY_ID && row.category.parent_id !== INCOME_CATEGORY_ID),
+  );
+  const ranked = categoryTotals(state, state.month, fx).filter((item) => item.total > 0);
+  const spent = spentInMonth(state, state.month, fx);
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -31,6 +36,30 @@ export function CategoriesScreen({
     <div className="px-5 pt-3 pb-8">
       <h1 className="text-[28px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e]">Kategorie</h1>
       <p className="mt-2 text-[14px] text-[#8e8e93]">{monthHeading(state.month, now)} a letošní rok</p>
+      {ranked.length > 0 && (
+        <section className="surface mt-4 px-4 py-3">
+          <p className="text-[13px] font-semibold text-[#8e8e93]">Kam šly peníze</p>
+          <p className="mt-1 text-[22px] font-bold tabular-nums">{formatCrown(spent)}</p>
+          <div className="mt-3 flex flex-col gap-2">
+            {ranked.map((item) => {
+              const share = spent > 0 ? Math.round((item.total / spent) * 100) : 0;
+              return (
+                <button key={item.category.id} type="button" onClick={() => onOpen(item.category.id)} className="min-h-11 text-left">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="truncate text-[15px] font-semibold">{item.category.label}</span>
+                    <span className="shrink-0 text-[14px] font-semibold tabular-nums">
+                      {formatCrown(item.total, item.approx)} · {share} %
+                    </span>
+                  </span>
+                  <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[#e5e5ea]">
+                    <span className="block h-full rounded-full bg-[#007AFF]" style={{ width: `${Math.max(share, 2)}%` }} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <div className="surface mt-4 overflow-hidden">
         {spendingRows.map((row) => (
           <CategoryBrowseButton key={row.category.id} row={row} onOpen={onOpen} />
@@ -85,6 +114,16 @@ export function CategoriesScreen({
       )}
     </div>
   );
+}
+
+function sortSpendingRows(rows: CategoryBrowseRow[]): CategoryBrowseRow[] {
+  const roots = rows.filter((row) => row.depth === 0).sort((a, b) => b.monthCzk - a.monthCzk || a.category.label.localeCompare(b.category.label, "cs"));
+  const ordered: CategoryBrowseRow[] = [];
+  for (const root of roots) {
+    ordered.push(root);
+    ordered.push(...rows.filter((row) => row.depth === 1 && row.category.parent_id === root.category.id));
+  }
+  return ordered;
 }
 
 function CategoryBrowseButton({ row, onOpen }: { row: CategoryBrowseRow; onOpen: (id: string) => void }) {
