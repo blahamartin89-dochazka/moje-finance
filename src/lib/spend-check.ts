@@ -3,7 +3,6 @@ import { daysUntil, upcomingItems, upcomingTotal, type DebtInstallment, type Rec
 
 /** Same reserve the Přehled bar uses. The older settings field is a different paycheck split. */
 export const SPEND_RESERVE_CZK = 100_000;
-export const THIN_CUSHION_CZK = 10_000;
 export const FALLBACK_HORIZON_DAYS = 30;
 
 export type SpendTone = "green" | "orange" | "red" | "unknown";
@@ -95,15 +94,32 @@ export function freeAfterBills(totalCash: number | null, obligations: number): n
   return Math.round((totalCash - obligations) * 100) / 100;
 }
 
+export function czechDays(count: number): string {
+  if (count === 1) return "den";
+  if (count >= 2 && count <= 4) return "dny";
+  return "dní";
+}
+
+export function daysLeftUntil(payday: string | null, now: Date, daysUntilPayday?: number): number {
+  const raw = daysUntilPayday ?? (payday ? daysUntil(payday, now) : FALLBACK_HORIZON_DAYS);
+  return Math.max(1, raw);
+}
+
+function formatKcPlain(value: number): string {
+  return `${Math.round(value).toLocaleString("cs-CZ")} Kč`;
+}
+
 export function spendingVerdict(input: {
   totalCash: number | null;
   obligations: number;
   payday: string | null;
+  now?: Date;
+  daysUntilPayday?: number;
   pending?: boolean;
   reserveTarget?: number;
 }): SpendVerdict {
-  const reserve = input.reserveTarget ?? SPEND_RESERVE_CZK;
   const free = freeAfterBills(input.totalCash, input.obligations);
+  const days = daysLeftUntil(input.payday, input.now ?? new Date(), input.daysUntilPayday);
   if (input.pending || free == null || input.totalCash == null) {
     return {
       tone: "unknown",
@@ -124,11 +140,13 @@ export function spendingVerdict(input: {
       payday: input.payday,
     };
   }
-  if (input.totalCash < reserve) {
+  const dailyFree = Math.floor(free / days);
+  const line = `Volně po platbách: ${formatKcPlain(free)} (cca ${formatKcPlain(dailyFree)}/den na ${days} ${czechDays(days)}).`;
+  if (dailyFree < 250) {
     return {
       tone: "orange",
-      pill: "Opatrně — jen nutné",
-      line: `Volně po platbách: ${Math.round(free).toLocaleString("cs-CZ")} Kč. Rezerva ještě není ${reserve.toLocaleString("cs-CZ")} Kč, další útrata spoření zpomalí.`,
+      pill: "Opatrně — do výplaty na těsno",
+      line,
       freeAfterBills: free,
       obligations: input.obligations,
       payday: input.payday,
@@ -136,8 +154,8 @@ export function spendingVerdict(input: {
   }
   return {
     tone: "green",
-    pill: "Můžeš utrácet",
-    line: `Volně po platbách: ${Math.round(free).toLocaleString("cs-CZ")} Kč. Rezerva je splněná.`,
+    pill: "Můžeš utrácet v rámci rozpočtu",
+    line,
     freeAfterBills: free,
     obligations: input.obligations,
     payday: input.payday,
@@ -157,31 +175,44 @@ export function affordPurchase(input: {
   amount: number;
   totalCash: number | null;
   obligations: number;
+  payday?: string | null;
+  now?: Date;
+  daysUntilPayday?: number;
   reserveTarget?: number;
 }): AffordVerdict | null {
   const free = freeAfterBills(input.totalCash, input.obligations);
   if (free == null || input.totalCash == null || !(input.amount > 0)) return null;
   const reserve = input.reserveTarget ?? SPEND_RESERVE_CZK;
-  const left = Math.round((free - input.amount) * 100) / 100;
   if (input.amount > free) {
     const shortfall = Math.round((input.amount - free) * 100) / 100;
     return {
       tone: "no",
       badge: "NE — nekupuj to",
-      line: `Po pevných platbách by ti chybělo ${Math.round(shortfall).toLocaleString("cs-CZ")} Kč`,
+      line: `Po pevných platbách do výplaty by ti chybělo ${formatKcPlain(shortfall)}.`,
     };
   }
-  const reserveMet = input.totalCash >= reserve;
-  if (!reserveMet || left < THIN_CUSHION_CZK) {
+  const left = Math.round((free - input.amount) * 100) / 100;
+  const days = daysLeftUntil(input.payday ?? null, input.now ?? new Date(), input.daysUntilPayday);
+  const dailyLeft = Math.floor(left / days);
+  const shareOfFree = free > 0 ? input.amount / free : 1;
+  const dipsMetReserve = input.totalCash >= reserve && input.totalCash - input.amount < reserve;
+  if (dipsMetReserve && dailyLeft >= 250 && shareOfFree <= 0.5) {
     return {
       tone: "careful",
-      badge: "OPATRNĚ — sáhneš do rezervy / zpomalíš spoření",
-      line: `Zbude ti ${Math.round(left).toLocaleString("cs-CZ")} Kč po platbách do výplaty`,
+      badge: "OPATRNĚ — sáhneš do rezervy",
+      line: `Klesl bys pod rezervu ${formatKcPlain(reserve)}. Do výplaty zbude ${formatKcPlain(left)} (cca ${formatKcPlain(dailyLeft)}/den).`,
+    };
+  }
+  if (dailyLeft < 250 || shareOfFree > 0.5) {
+    return {
+      tone: "careful",
+      badge: "OPATRNĚ — bude to na těsno",
+      line: `Po nákupu ti zbude ${formatKcPlain(left)} na ${days} ${czechDays(days)} (cca ${formatKcPlain(dailyLeft)}/den).`,
     };
   }
   return {
     tone: "yes",
     badge: "ANO — můžeš si to dovolit",
-    line: `Po nákupu a platbách ti zbude ${Math.round(left).toLocaleString("cs-CZ")} Kč`,
+    line: `Po nákupu ti zbude ${formatKcPlain(left)} na ${days} ${czechDays(days)} (cca ${formatKcPlain(dailyLeft)}/den).`,
   };
 }

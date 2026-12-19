@@ -43,37 +43,45 @@ describe("spending verdict", () => {
     expect(verdict.pill).toBe("Brzdi — neutrácej!");
   });
 
-  it("is orange while the reserve is still short", () => {
-    const verdict = spendingVerdict({ totalCash: 20000, obligations: 5000, payday: "2027-01-04" });
-    expect(verdict.tone).toBe("orange");
+  it("is green when the daily amount until payday is comfortable, even below the reserve", () => {
+    const verdict = spendingVerdict({ totalCash: 20000, obligations: 5000, payday: "2027-01-04", now: NOW });
+    expect(verdict.tone).toBe("green");
+    expect(verdict.pill).toBe("Můžeš utrácet v rámci rozpočtu");
     expect(verdict.freeAfterBills).toBe(15000);
     expect(verdict.line).toContain("Volně po platbách");
+    expect(verdict.line).toContain("/den");
   });
 
-  it("is green when cash covers the reserve and bills", () => {
-    const verdict = spendingVerdict({ totalCash: 120000, obligations: 8000, payday: "2027-01-04" });
-    expect(verdict.tone).toBe("green");
-    expect(verdict.pill).toBe("Můžeš utrácet");
+  it("is orange when less than 250 Kč a day remains until payday", () => {
+    const verdict = spendingVerdict({ totalCash: 8000, obligations: 5000, payday: "2027-01-04", now: NOW });
+    expect(verdict.tone).toBe("orange");
+    expect(verdict.pill).toBe("Opatrně — do výplaty na těsno");
   });
 });
 
 describe("afford calculator", () => {
   it("refuses a purchase that would miss the bills", () => {
-    const verdict = affordPurchase({ amount: 20000, totalCash: 20000, obligations: 5000 });
+    const verdict = affordPurchase({ amount: 20000, totalCash: 20000, obligations: 5000, daysUntilPayday: 16 });
     expect(verdict?.badge).toBe("NE — nekupuj to");
     expect(verdict?.line).toContain("chybělo");
   });
 
-  it("warns when the reserve is still being built", () => {
-    const verdict = affordPurchase({ amount: 1000, totalCash: 20000, obligations: 5000 });
-    expect(verdict?.tone).toBe("careful");
-    expect(verdict?.line).toContain("Zbude ti");
-  });
-
-  it("allows a purchase that keeps the reserve and a cushion", () => {
-    const verdict = affordPurchase({ amount: 2000, totalCash: 130000, obligations: 8000 });
+  it("allows a small purchase even while the reserve is still short", () => {
+    const verdict = affordPurchase({ amount: 100, totalCash: 20000, obligations: 5000, daysUntilPayday: 16 });
     expect(verdict?.tone).toBe("yes");
     expect(verdict?.badge).toBe("ANO — můžeš si to dovolit");
+    expect(verdict?.line).toContain("Kč/den");
+  });
+
+  it("warns when a purchase drops a met reserve", () => {
+    const verdict = affordPurchase({ amount: 2000, totalCash: 101000, obligations: 5000, daysUntilPayday: 16 });
+    expect(verdict?.tone).toBe("careful");
+    expect(verdict?.badge).toBe("OPATRNĚ — sáhneš do rezervy");
+  });
+
+  it("warns when the purchase uses more than half of what is free", () => {
+    const verdict = affordPurchase({ amount: 8000, totalCash: 20000, obligations: 5000, daysUntilPayday: 16 });
+    expect(verdict?.badge).toBe("OPATRNĚ — bude to na těsno");
   });
 
   it("reads a crown amount typed with spaces", () => {

@@ -18,17 +18,19 @@ export function SpendCard({
   totalCash,
   obligations,
   payday,
+  now,
   pending,
 }: {
   totalCash: number | null;
   obligations: number;
   payday: string | null;
+  now: Date;
   pending: boolean;
 }) {
   const [raw, setRaw] = useState("");
-  const verdict = spendingVerdict({ totalCash, obligations, payday, pending });
+  const verdict = spendingVerdict({ totalCash, obligations, payday, now, pending });
   const amount = parseSpendAmount(raw);
-  const afford = amount == null ? null : affordPurchase({ amount, totalCash, obligations });
+  const afford = amount == null ? null : affordPurchase({ amount, totalCash, obligations, payday, now });
 
   return (
     <section className="surface mt-3 px-4 py-4">
@@ -37,10 +39,11 @@ export function SpendCard({
         {verdict.pill}
       </p>
       <p className="mt-2 text-[15px] leading-snug">{verdict.line}</p>
-      <p className="mt-1 text-[12px] text-[#8e8e93]">
-        {payday ? `Platby do výplaty ${shortDate(payday)}` : "Platby v příštích 30 dnech"}
-        {totalCash != null ? ` · na účtech ${formatKc(totalCash)}` : ""}
-      </p>
+      {totalCash != null && (
+        <p className="mt-1 text-[12px] text-[#8e8e93]">
+          Na účtech {formatKc(totalCash)} − {payday ? `platby do ${shortDate(payday)}` : "platby v příštích 30 dnech"} ({formatKc(obligations)})
+        </p>
+      )}
 
       <label className="mt-4 block text-[13px] font-semibold text-[#8e8e93]" htmlFor="spend-amount">
         Můžu si to dovolit?
