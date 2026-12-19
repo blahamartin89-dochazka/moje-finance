@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { fetchBtcCzk, readCachedBtcPrice, writeCachedBtcPrice, type BtcPrice } from "@/lib/btc-price";
 
-export function useBtcPrice(): BtcPrice | null {
+export function useBtcPrice(reloadKey = 0): BtcPrice | null {
   const [price, setPrice] = useState<BtcPrice | null>(null);
   useEffect(() => {
     const storage = window.localStorage;
@@ -21,6 +21,6 @@ export function useBtcPrice(): BtcPrice | null {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
   return price;
 }

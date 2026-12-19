@@ -30,13 +30,14 @@ export async function loadFxBook(
   now = new Date(),
   storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
   fetchText: (year: string) => Promise<string> = fetchCnbYear,
+  force = false,
 ): Promise<FxBook> {
   const cache = readCache(storage);
   const texts: Array<{ year: string; text: string }> = [];
   const wanted = new Set(years);
   for (const year of [...wanted]) {
     const cached = cache.years[year];
-    const fresh = cached && (Number(year) < now.getFullYear() || now.getTime() - Date.parse(cached.fetchedAt) < FRESH_MS);
+    const fresh = !force && cached && (Number(year) < now.getFullYear() || now.getTime() - Date.parse(cached.fetchedAt) < FRESH_MS);
     if (fresh) {
       texts.push({ year, text: cached.text });
       continue;
