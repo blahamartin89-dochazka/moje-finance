@@ -131,6 +131,7 @@ export function HomeScreen({
         totalCash={picture?.bankCash ?? null}
         obligations={obligations.total}
         payday={payday}
+        now={now}
         pending={picture?.pending ?? false}
       />
 
