@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v38";
+export const APP_VERSION = "muj-zivot-v39";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 39, text: "Klepnutím na Dluhy v přehledu zobrazíš detail splátek, zbývající částku a datum doplacení." },
   { version: 38, text: "Na Přehledu je tlačítko Aktualizovat, finanční skóre a křivka vývoje v čase." },
   { version: 38, text: "Na Přehledu je semafor „Můžu utrácet?“ a rychlá kalkulačka „Můžu si to dovolit?“." },
   { version: 38, text: "Kategorie mají graf a řazení od největší útraty po nejmenší." },

@@ -11,6 +11,8 @@ import { useBitcoinBook } from "./use-bitcoin";
 import { MoneyOverview, type MoneyPicture } from "./money-overview";
 import { SpendCard } from "./spend-card";
 import { ScoreCard } from "./score-card";
+import { DebtDetailSheet } from "./debt-detail-sheet";
+import { financeScore } from "@/lib/score";
 import { TrendChart } from "./trend-chart";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
@@ -41,6 +43,7 @@ export function HomeScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [picture, setPicture] = useState<MoneyPicture | null>(null);
+  const [debtsOpen, setDebtsOpen] = useState(false);
   const refreshFx = useFxRefresh();
 
   const loadHoldings = useCallback(async () => {
@@ -133,11 +136,15 @@ export function HomeScreen({
 
       <ScoreCard
         freeCash={picture?.freeCash ?? null}
+        bankCash={picture?.bankCash ?? null}
         income={income}
         spent={spent}
         livingBudget={state.settings.living_budget}
         invested={picture?.invested ?? null}
         owed={picture?.debtsKnown ? picture.owed : null}
+        debts={picture?.debts ?? []}
+        installments={picture?.installments ?? []}
+        onOpenDebts={() => setDebtsOpen(true)}
       />
 
       <div className="mt-3">
@@ -153,6 +160,7 @@ export function HomeScreen({
           reloadKey={reloadKey}
           onPicture={onPicture}
           onOpenInvestice={onOpenInvestice}
+          onOpenDebts={() => setDebtsOpen(true)}
           chart={
             <TrendChart
               balances={picture?.balances ?? []}
@@ -169,6 +177,23 @@ export function HomeScreen({
       <button type="button" onClick={onOpenPlatby} className="mt-3 min-h-11 w-full px-1 text-left text-[13px] text-[#8e8e93]">
         Tento měsíc přišlo {formatKc(income)} · utraceno {formatKc(spent)}
       </button>
+
+      <DebtDetailSheet
+        open={debtsOpen}
+        onOpenChange={setDebtsOpen}
+        debts={picture?.debts ?? []}
+        installments={picture?.installments ?? []}
+        score={financeScore({
+          freeCash: picture?.freeCash ?? null,
+          bankCash: picture?.bankCash ?? null,
+          income,
+          spent,
+          livingBudget: state.settings.living_budget,
+          invested: picture?.invested ?? null,
+          owed: picture?.debtsKnown ? picture.owed : null,
+        }).pillars.find((pillar) => pillar.id === "dluhy")?.score ?? null}
+        owed={picture?.debtsKnown ? picture.owed : null}
+      />
     </div>
   );
 }

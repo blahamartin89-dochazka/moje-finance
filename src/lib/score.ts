@@ -24,9 +24,27 @@ function verdictFor(score: number): string {
   return "Kritické";
 }
 
+/**
+ * Consumer-debt points. Mortgage stays in recurring payments and is not counted here.
+ * 100 only when nothing remains. Any remaining debt caps the score at 75.
+ */
+export function consumerDebtScore(owed: number, totalCash: number | null): number | null {
+  if (owed <= 0) return 100;
+  if (totalCash == null) return null;
+  const cash = Math.max(totalCash, 1);
+  const ratio = owed / cash;
+  const size = Math.min(owed / 50_000, 1);
+  if (owed > totalCash) {
+    const over = Math.min(Math.max(ratio - 1, 0), 2) / 2;
+    return Math.round(clamp(38 - over * 23, 15, 38));
+  }
+  return Math.round(clamp(75 - Math.min(ratio, 1) * 22 - size * 10, 40, 75));
+}
+
 /** Each pillar is 0–100 from real balances. Missing inputs stay null and are left out of the average. */
 export function financeScore(input: {
   freeCash: number | null;
+  bankCash?: number | null;
   income: number;
   spent: number;
   livingBudget: number;
@@ -56,14 +74,7 @@ export function financeScore(input: {
         ? 0
         : Math.round(clamp(40 + 60 * (invested / (invested + Math.max(input.freeCash ?? 0, 0))), 0, 100));
 
-  let debtScore: number | null = null;
-  if (input.owed != null) {
-    if (input.owed <= 0) debtScore = 100;
-    else {
-      const assets = Math.max((input.freeCash ?? 0) + (input.invested ?? 0), input.owed);
-      debtScore = Math.round(clamp(100 * (1 - input.owed / assets), 0, 100));
-    }
-  }
+  const debtScore = input.owed == null ? null : consumerDebtScore(input.owed, input.bankCash ?? input.freeCash);
 
   const pillars: ScorePillar[] = [
     {
