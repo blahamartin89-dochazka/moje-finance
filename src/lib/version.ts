@@ -1,8 +1,10 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v39";
+export const APP_VERSION = "muj-zivot-v40";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 40, text: "U každého dluhu si teď můžeš dopsat, za co je, a zapsat i vyšší splátku — zbytek splátek od konce se sám zkrátí." },
+  { version: 40, text: "Na Přehledu je ručičkový ukazatel a dluhy jde přidat, upravit i smazat." },
   { version: 39, text: "Klepnutím na Dluhy v přehledu zobrazíš detail splátek, zbývající částku a datum doplacení." },
   { version: 38, text: "Na Přehledu je tlačítko Aktualizovat, finanční skóre a křivka vývoje v čase." },
   { version: 38, text: "Na Přehledu je semafor „Můžu utrácet?“ a rychlá kalkulačka „Můžu si to dovolit?“." },

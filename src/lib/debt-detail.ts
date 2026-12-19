@@ -4,6 +4,7 @@ export type DebtRecord = {
   id: string;
   creditor: string;
   label: string;
+  note: string | null;
 };
 
 export type DebtInstallmentView = DebtInstallment & {
@@ -43,7 +44,7 @@ export function debtOverview(debts: DebtRecord[], installments: DebtInstallment[
   const cards: DebtCard[] = [];
   for (const debt of debts) {
     const rows = installments
-      .filter((row) => row.debt_id === debt.id)
+      .filter((row) => row.debt_id === debt.id && row.amount_czk > 0)
       .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id.localeCompare(b.id));
     const unpaid = rows.filter((row) => !row.paid_at);
     if (unpaid.length === 0) continue;

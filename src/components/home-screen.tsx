@@ -193,6 +193,8 @@ export function HomeScreen({
           owed: picture?.debtsKnown ? picture.owed : null,
         }).pillars.find((pillar) => pillar.id === "dluhy")?.score ?? null}
         owed={picture?.debtsKnown ? picture.owed : null}
+        signedIn={signedIn}
+        onChanged={() => setReloadKey((key) => key + 1)}
       />
     </div>
   );

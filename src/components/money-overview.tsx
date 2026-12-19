@@ -52,7 +52,7 @@ export type MoneyPicture = {
   pending: boolean;
   balances: AccountBalance[];
   recurring: RecurringPayment[];
-  debts: Array<{ id: string; creditor: string; label: string }>;
+  debts: Array<{ id: string; creditor: string; label: string; note: string | null }>;
   installments: Array<DebtInstallment & { name: string }>;
 };
 
@@ -463,7 +463,7 @@ function ComingUp({
             <span aria-hidden="true">›</span>
           </button>
           <ul className="mt-1">
-            {installments.map((row) => (
+            {installments.filter((row) => row.amount_czk > 0).map((row) => (
               <li key={row.id} className="flex min-h-11 items-center justify-between gap-3 text-[15px]">
                 <span>{shortDate(row.due_date)} {row.name}</span>
                 <button
@@ -583,7 +583,7 @@ async function markPaid(id: string, paid: boolean, signedIn: boolean, onChanged:
 
 function useUpcoming(enabled: boolean, reloadKey = 0) {
   const [recurring, setRecurring] = useState<RecurringPayment[]>([]);
-  const [debts, setDebts] = useState<{ id: string; creditor: string; label: string }[]>([]);
+  const [debts, setDebts] = useState<{ id: string; creditor: string; label: string; note: string | null }[]>([]);
   const [installments, setInstallments] = useState<DebtInstallment[]>([]);
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
@@ -597,7 +597,7 @@ function useUpcoming(enabled: boolean, reloadKey = 0) {
     }
     const [payments, debtRows, installmentRows] = await Promise.all([
       supabase.from("finance_recurring_payments").select("id,name,amount_czk,day_of_month,kind,note,active"),
-      supabase.from("finance_debts").select("id,creditor,label"),
+      supabase.from("finance_debts").select("id,creditor,label,note"),
       supabase.from("finance_debt_installments").select("id,debt_id,due_date,amount_czk,paid_at"),
     ]);
     if (payments.error || debtRows.error || installmentRows.error) {
@@ -614,7 +614,7 @@ function useUpcoming(enabled: boolean, reloadKey = 0) {
       note: row.note == null ? null : String(row.note),
       active: row.active !== false,
     })));
-    setDebts((debtRows.data ?? []).map((row) => ({ id: String(row.id), creditor: String(row.creditor), label: String(row.label) })));
+    setDebts((debtRows.data ?? []).map((row) => ({ id: String(row.id), creditor: String(row.creditor), label: String(row.label), note: row.note == null ? null : String(row.note) })));
     setInstallments((installmentRows.data ?? []).map((row) => ({
       id: String(row.id),
       debt_id: String(row.debt_id),

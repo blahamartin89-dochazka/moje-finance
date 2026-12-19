@@ -11,7 +11,7 @@ describe("finance score", () => {
       invested: 70000,
       owed: 0,
     });
-    expect(result.score).toBeGreaterThanOrEqual(80);
+    expect(result.score).toBeGreaterThanOrEqual(85);
     expect(result.verdict).toBe("Skvěle");
     expect(result.pillars).toHaveLength(4);
   });
@@ -51,7 +51,7 @@ describe("finance score", () => {
       invested: 0,
       owed: 40000,
     });
-    expect(result.verdict).toBe("Kritické");
+    expect(result.verdict).toBe("Pozor");
     expect(result.pillars.find((pillar) => pillar.id === "rezerva")?.score).toBe(5);
     expect(result.pillars.find((pillar) => pillar.id === "dluhy")?.score).toBeLessThan(40);
   });
