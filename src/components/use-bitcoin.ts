@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CryptoHolding, CryptoTrade } from "@/lib/crypto-trades";
 import { getSupabase } from "@/lib/supabase";
+import { statusFromQueryError } from "@/lib/refresh-feedback";
 
 const TRADE_COLUMNS = "id,traded_at,asset,side,quantity,price_czk";
 const HOLDING_COLUMNS = "asset,quantity,as_of,created_at,note";
@@ -20,6 +21,13 @@ export function useBitcoinBook(enabled: boolean, reloadKey = 0) {
       setReady(true);
       return true;
     }
+    const session = await supabase.auth.getSession();
+    if (!session.data.session) {
+      setTrades([]);
+      setHoldings([]);
+      setReady(true);
+      return true;
+    }
     const [tradeRes, holdingRes] = await Promise.all([
       supabase.from("finance_crypto_trades").select(TRADE_COLUMNS),
       supabase.from("finance_crypto_holdings").select(HOLDING_COLUMNS),
@@ -27,7 +35,7 @@ export function useBitcoinBook(enabled: boolean, reloadKey = 0) {
     if (!tradeRes.error && tradeRes.data) setTrades(tradeRes.data.map(normalizeTrade));
     if (!holdingRes.error && holdingRes.data) setHoldings(holdingRes.data.map(normalizeHolding));
     setReady(true);
-    return !tradeRes.error && !holdingRes.error;
+    return statusFromQueryError(tradeRes.error) === "ok" && statusFromQueryError(holdingRes.error) === "ok";
   }, []);
 
   useEffect(() => {

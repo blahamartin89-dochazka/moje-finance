@@ -65,9 +65,24 @@ export function overviewRefreshNote(status: RefreshStatus, at: Date): RefreshNot
   return { tone: "ok", text: `Aktualizováno ${formatClock(at)}` };
 }
 
-export function investmentsRefreshNote(ok: boolean, at: Date): RefreshNote {
-  if (!ok) {
+export function investmentsRefreshNote(status: RefreshStatus | boolean, at: Date): RefreshNote {
+  const resolved: RefreshStatus = status === true ? "ok" : status === false ? "offline" : status;
+  if (resolved === "offline") {
     return { tone: "error", text: "Investice se nepodařilo načíst. Zkontroluj připojení." };
   }
-  return { tone: "ok", text: `Aktualizováno ${formatClock(at)}` };
+  if (resolved === "denied") {
+    return { tone: "error", text: "Nejsi přihlášený. Investice zůstaly v telefonu." };
+  }
+  const clock = formatClock(at);
+  if (resolved === "skipped") {
+    return { tone: "ok", text: `Aktualizováno ${clock} · investice jsou jen v telefonu` };
+  }
+  return { tone: "ok", text: `Aktualizováno ${clock}` };
+}
+
+export function statusFromQueryError(error: { message?: string; code?: string; status?: number } | null | undefined): RefreshStatus {
+  if (!error) return "ok";
+  const text = `${error.status ?? ""} ${error.code ?? ""} ${error.message ?? ""}`.toLowerCase();
+  if (/\b401\b|\b403\b|jwt|not authenticated|invalid claim|permission denied/.test(text)) return "denied";
+  return "offline";
 }

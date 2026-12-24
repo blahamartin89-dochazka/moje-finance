@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "./ui/button";
 import { T212TaxSection } from "./t212-tax-section";
 import { formatAmountKc, formatPragueStamp } from "@/lib/cz-money";
 import { formatKc, monthTitle, pad2, pragueMonthKey, pragueParts } from "@/lib/format";
 import { BitcoinSection } from "./bitcoin-section";
 import { useBitcoinBook } from "./use-bitcoin";
-import { investmentsRefreshNote, waitAtLeast, type RefreshNote } from "@/lib/refresh-feedback";
+import { investmentsRefreshNote, statusFromQueryError, waitAtLeast, type RefreshNote, type RefreshStatus } from "@/lib/refresh-feedback";
 import { buildInvestments, HOLDING_KINDS, latestHolding, type HoldingKind } from "@/lib/investments";
 import { getSupabase } from "@/lib/supabase";
 import { AUTO_SNAPSHOT_NOTE, isSnapshotStale, newestSnapshot } from "@/lib/t212-tax";
@@ -57,46 +58,56 @@ export function InvestmentsScreen({
     setNow(new Date());
     const started = Date.now();
     const supabase = getSupabase();
-    if (!supabase) {
+    if (!supabase || !signedIn) {
       setRows(localRows);
-      setSnapshots([]);
-      setOffline(true);
+      if (!supabase) setSnapshots([]);
+      setOffline(!supabase);
       if (manual) {
         setLoading(true);
         await waitAtLeast(started);
         setLoading(false);
-        setRefreshNote(investmentsRefreshNote(true, new Date()));
+        setRefreshNote(investmentsRefreshNote(supabase ? "skipped" : "ok", new Date()));
       }
       return;
     }
     setLoading(true);
     if (manual) setRefreshNote(null);
     try {
+      const session = await supabase.auth.getSession();
+      if (!session.data.session) {
+        if (manual) await waitAtLeast(started);
+        setRows(localRows);
+        setOffline(false);
+        if (manual) setRefreshNote(investmentsRefreshNote("denied", new Date()));
+        return;
+      }
       const [tx, snaps] = await Promise.all([
         supabase.from("finance_transactions").select(COLUMNS),
         supabase.from("finance_holdings_snapshots").select(SNAPSHOT_COLUMNS),
       ]);
-      const ok = !tx.error && Boolean(tx.data) && !snaps.error;
+      const txStatus = tx.error || !tx.data ? statusFromQueryError(tx.error ?? { message: "offline" }) : "ok";
+      const snapStatus = snaps.error ? statusFromQueryError(snaps.error) : "ok";
+      const status: RefreshStatus = txStatus !== "ok" ? txStatus : snapStatus;
       if (manual) await waitAtLeast(started);
       if (tx.error || !tx.data) {
         setRows(localRows);
-        setOffline(true);
+        setOffline(txStatus === "offline");
       } else {
         setOffline(false);
         setRows(tx.data as Transaction[]);
       }
       if (!snaps.error && snaps.data) setSnapshots(snaps.data.map(normalizeSnapshot));
       setReloadKey((value) => value + 1);
-      if (manual) setRefreshNote(investmentsRefreshNote(ok, new Date()));
+      if (manual) setRefreshNote(investmentsRefreshNote(status, new Date()));
     } catch {
       if (manual) await waitAtLeast(started);
       setRows(localRows);
       setOffline(true);
-      if (manual) setRefreshNote(investmentsRefreshNote(false, new Date()));
+      if (manual) setRefreshNote(investmentsRefreshNote("offline", new Date()));
     } finally {
       setLoading(false);
     }
-  }, [localRows]);
+  }, [localRows, signedIn]);
 
   useEffect(() => {
     if (!active) return;
@@ -156,11 +167,12 @@ export function InvestmentsScreen({
         <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em]">Investice</h1>
         <button
           type="button"
-          className="press mt-1 flex min-h-11 items-center text-[15px] font-semibold text-[#007AFF] disabled:opacity-40"
+          className="press mt-1 flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-[#007AFF] disabled:opacity-40"
           onClick={() => void refresh(true)}
           disabled={loading}
           aria-busy={loading}
         >
+          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           {loading ? "Aktualizuju…" : "Aktualizovat"}
         </button>
       </header>
@@ -169,7 +181,7 @@ export function InvestmentsScreen({
           {refreshNote.text}
         </p>
       )}
-      {offline && !refreshNote && (
+      {offline && refreshNote?.tone !== "error" && (
         <p className="mb-3 text-[13px] text-[#8e8e93]">Offline. Ukazuju, co je uložené v telefonu.</p>
       )}
       {offline && refreshNote?.tone === "error" && (

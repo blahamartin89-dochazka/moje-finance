@@ -6,6 +6,7 @@ import {
   newPaymentsLabel,
   overviewRefreshNote,
   paymentsRefreshNote,
+  statusFromQueryError,
 } from "./refresh-feedback";
 
 describe("refresh feedback", () => {
@@ -51,5 +52,12 @@ describe("refresh feedback", () => {
     expect(overviewRefreshNote("offline", at).tone).toBe("error");
     expect(investmentsRefreshNote(true, at).text).toBe("Aktualizováno 15:24");
     expect(investmentsRefreshNote(false, at).text).toBe("Investice se nepodařilo načíst. Zkontroluj připojení.");
+    expect(investmentsRefreshNote("denied", at).text).toBe("Nejsi přihlášený. Investice zůstaly v telefonu.");
+    expect(investmentsRefreshNote("skipped", at).text).toBe("Aktualizováno 15:24 · investice jsou jen v telefonu");
+  });
+
+  it("treats a missing login as denied, not as a dropped connection", () => {
+    expect(statusFromQueryError({ status: 401, message: "JWT expired" })).toBe("denied");
+    expect(statusFromQueryError({ message: "Failed to fetch" })).toBe("offline");
   });
 });

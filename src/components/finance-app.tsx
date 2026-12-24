@@ -461,21 +461,15 @@ export function FinanceApp() {
               onOpenInvestice={() => setTab("investice")}
               onRefreshData={async () => {
                 const current = stateRef.current;
-                if (!current) return "skipped";
+                if (!current || !accountEmail) return "skipped";
                 const result = await trackSync(syncWithSupabase(current));
                 if (result.status === "ok") {
                   setState(result.state);
                   setBanner(null);
                   return "ok";
                 }
-                if (result.status === "offline") {
-                  setBanner("Offline. Ukazuju, co je uložené v telefonu.");
-                  return "offline";
-                }
-                if (result.status === "denied") {
-                  setBanner("Nejsi přihlášený. Změna zůstala v telefonu.");
-                  return "denied";
-                }
+                if (result.status === "offline") return "offline";
+                if (result.status === "denied") return "denied";
                 return "skipped";
               }}
             />
@@ -489,7 +483,7 @@ export function FinanceApp() {
               onOpen={setEditingId}
               onRefresh={async (): Promise<PaymentsRefreshResult> => {
                 const current = stateRef.current;
-                if (!current) return { status: "skipped", added: 0 };
+                if (!current || !accountEmail) return { status: "skipped", added: 0 };
                 const before = current.transactions.map((row) => row.id);
                 const result = await trackSync(syncWithSupabase(current));
                 if (result.status === "ok") {
@@ -497,14 +491,8 @@ export function FinanceApp() {
                   setBanner(null);
                   return { status: "ok", added: countNewPayments(before, result.state.transactions) };
                 }
-                if (result.status === "offline") {
-                  setBanner("Offline. Ukazuju, co je uložené v telefonu.");
-                  return { status: "offline", added: 0 };
-                }
-                if (result.status === "denied") {
-                  setBanner("Nejsi přihlášený. Změna zůstala v telefonu.");
-                  return { status: "denied", added: 0 };
-                }
+                if (result.status === "offline") return { status: "offline", added: 0 };
+                if (result.status === "denied") return { status: "denied", added: 0 };
                 return { status: "skipped", added: 0 };
               }}
               onUnmerge={(id) => commit(unmergePair(state, id, now))}

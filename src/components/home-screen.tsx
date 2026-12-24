@@ -14,7 +14,7 @@ import { ScoreCard } from "./score-card";
 import { DebtDetailSheet } from "./debt-detail-sheet";
 import { financeScore } from "@/lib/score";
 import { TrendChart } from "./trend-chart";
-import { overviewRefreshNote, waitAtLeast, type RefreshNote, type RefreshStatus } from "@/lib/refresh-feedback";
+import { overviewRefreshNote, statusFromQueryError, waitAtLeast, type RefreshNote, type RefreshStatus } from "@/lib/refresh-feedback";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -55,8 +55,11 @@ export function HomeScreen({
     }
     const supabase = getSupabase();
     if (!supabase) return true;
+    const session = await supabase.auth.getSession();
+    if (!session.data.session) return true;
     const { data, error } = await supabase.from("finance_holdings_snapshots").select("kind,taken_at,value_czk,created_at");
-    if (error || !data) return false;
+    if (error) return statusFromQueryError(error) === "ok";
+    if (!data) return false;
     setHoldings(
       (data as Array<HoldingSnapshot & { value_czk: number | string }>).map((row) => ({
         kind: row.kind,
