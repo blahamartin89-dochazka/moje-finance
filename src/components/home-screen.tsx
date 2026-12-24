@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, RefreshCw } from "lucide-react";
-import { formatKc, monthHeading, pad2, pragueMonthKey, pragueParts, pragueYmd } from "@/lib/format";
+import { formatKc, monthHeading, pragueMonthKey, pragueYmd } from "@/lib/format";
 import { type HoldingSnapshot } from "@/lib/investments";
 import { incomeReceived, spentInMonth } from "@/lib/select";
 import { nextPayday, obligationsUntilPayday } from "@/lib/spend-check";
@@ -14,6 +14,7 @@ import { ScoreCard } from "./score-card";
 import { DebtDetailSheet } from "./debt-detail-sheet";
 import { financeScore } from "@/lib/score";
 import { TrendChart } from "./trend-chart";
+import { overviewRefreshNote, statusFromQueryError, waitAtLeast, type RefreshNote, type RefreshStatus } from "@/lib/refresh-feedback";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -36,12 +37,13 @@ export function HomeScreen({
   onToggleAmounts: () => void;
   onOpenPlatby: () => void;
   onOpenInvestice: () => void;
-  onRefreshData: () => Promise<void>;
+  onRefreshData: () => Promise<RefreshStatus>;
 }) {
   const [holdings, setHoldings] = useState<HoldingSnapshot[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [refreshNote, setRefreshNote] = useState<RefreshNote | null>(null);
   const [picture, setPicture] = useState<MoneyPicture | null>(null);
   const [debtsOpen, setDebtsOpen] = useState(false);
   const refreshFx = useFxRefresh();
@@ -49,12 +51,15 @@ export function HomeScreen({
   const loadHoldings = useCallback(async () => {
     if (!signedIn) {
       setHoldings([]);
-      return;
+      return true;
     }
     const supabase = getSupabase();
-    if (!supabase) return;
+    if (!supabase) return true;
+    const session = await supabase.auth.getSession();
+    if (!session.data.session) return true;
     const { data, error } = await supabase.from("finance_holdings_snapshots").select("kind,taken_at,value_czk,created_at");
-    if (error || !data) return;
+    if (error) return statusFromQueryError(error) === "ok";
+    if (!data) return false;
     setHoldings(
       (data as Array<HoldingSnapshot & { value_czk: number | string }>).map((row) => ({
         kind: row.kind,
@@ -63,6 +68,7 @@ export function HomeScreen({
         value_czk: Number(row.value_czk) || 0,
       })),
     );
+    return true;
   }, [signedIn]);
 
   useEffect(() => {
@@ -86,16 +92,31 @@ export function HomeScreen({
   async function refreshAll() {
     if (refreshing) return;
     setRefreshing(true);
+    setRefreshNote(null);
+    const started = Date.now();
     try {
-      await Promise.all([onRefreshData(), loadHoldings(), bitcoin.refresh(), refreshFx()]);
+      const [syncStatus, holdingsOk, bitcoinOk] = await Promise.all([
+        onRefreshData(),
+        loadHoldings(),
+        bitcoin.refresh(),
+        refreshFx().then(() => true),
+      ]);
+      await waitAtLeast(started);
+      const at = new Date();
+      if (syncStatus === "offline" || syncStatus === "denied" || !holdingsOk || !bitcoinOk) {
+        setRefreshNote(overviewRefreshNote(syncStatus === "denied" ? "denied" : "offline", at));
+        return;
+      }
       setReloadKey((key) => key + 1);
-      setUpdatedAt(new Date());
+      setUpdatedAt(at);
+      setRefreshNote(overviewRefreshNote(syncStatus, at));
+    } catch {
+      await waitAtLeast(started);
+      setRefreshNote(overviewRefreshNote("offline", new Date()));
     } finally {
       setRefreshing(false);
     }
   }
-
-  const stamp = updatedAt ? pragueParts(updatedAt) : null;
 
   return (
     <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
@@ -118,13 +139,18 @@ export function HomeScreen({
         type="button"
         onClick={() => void refreshAll()}
         disabled={refreshing}
+        aria-busy={refreshing}
         className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[16px] font-semibold text-[#007AFF] disabled:opacity-60"
       >
         <RefreshCw size={18} className={refreshing ? "animate-spin" : ""} />
         {refreshing ? "Aktualizuju…" : "Aktualizovat"}
       </button>
-      <p className="mt-1 text-center text-[12px] text-[#8e8e93]">
-        {stamp ? `Aktualizováno ${pad2(stamp.hour)}:${pad2(stamp.minute)}` : "Zůstatky, platby, investice a kurzy"}
+      <p className={`mt-1 text-center text-[12px] ${refreshNote?.tone === "error" ? "text-[#ff3b30]" : "text-[#8e8e93]"}`} role="status">
+        {refreshNote
+          ? refreshNote.text
+          : updatedAt
+            ? overviewRefreshNote("ok", updatedAt).text
+            : "Zůstatky, platby, investice a kurzy"}
       </p>
 
       <SpendCard

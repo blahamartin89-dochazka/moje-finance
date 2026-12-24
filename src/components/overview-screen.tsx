@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { formatListDate, formatOriginal, monthHeading, queueLabel, shortPlace } from "@/lib/format";
 import { foreignSpending, fxPending, incomeDetailLabel, monthActivity, paymentRole, paymentRoleLabel, unassignedPayments } from "@/lib/select";
 import { isIncomeCategory } from "@/lib/categories";
 import { TRANSFER_CATEGORY } from "@/lib/categories";
+import { paymentsRefreshNote, waitAtLeast, type PaymentsRefreshResult, type RefreshNote } from "@/lib/refresh-feedback";
 import { MoneyAmount } from "./money-amount";
 import { useFx } from "./fx-provider";
 import type { AppState, Transaction } from "@/lib/types";
@@ -23,7 +24,7 @@ export function OverviewScreen({
   onMonth: (delta: number) => void;
   onAssign: () => void;
   onOpen: (id: string) => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<PaymentsRefreshResult>;
   onUnmerge: (id: string) => void;
 }) {
   const queue = unassignedPayments(state.transactions);
@@ -31,9 +32,28 @@ export function OverviewScreen({
   const merged = state.transactions.filter((row) => row.duplicate_of);
   const [splitId, setSplitId] = useState<string | null>(null);
   const [mergedOpen, setMergedOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [note, setNote] = useState<RefreshNote | null>(null);
   const fx = useFx();
   const foreign = foreignSpending(state, state.month, fx);
   const pending = fxPending(state, state.month, fx);
+
+  async function refreshPayments() {
+    if (refreshing) return;
+    setRefreshing(true);
+    setNote(null);
+    const started = Date.now();
+    try {
+      const result = await onRefresh();
+      await waitAtLeast(started);
+      setNote(paymentsRefreshNote(result, new Date()));
+    } catch {
+      await waitAtLeast(started);
+      setNote({ tone: "error", text: "Platby se nepodařilo načíst. Zkontroluj připojení." });
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   return (
     <div className="px-5 pt-[max(12px,env(safe-area-inset-top))] pb-6">
@@ -51,11 +71,23 @@ export function OverviewScreen({
             </button>
           </div>
         </div>
-        <button type="button" className="min-h-11 shrink-0 text-[15px] font-semibold text-[#007AFF]" onClick={onRefresh}>
-          Aktualizovat
+        <button
+          type="button"
+          className="flex min-h-11 shrink-0 items-center gap-1.5 text-[15px] font-semibold text-[#007AFF] disabled:opacity-60"
+          onClick={() => void refreshPayments()}
+          disabled={refreshing}
+          aria-busy={refreshing}
+        >
+          <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+          {refreshing ? "Aktualizuju…" : "Aktualizovat"}
         </button>
         {state.demo && <SampleBadge />}
       </header>
+      {note && (
+        <p className={`mb-2.5 px-1 text-[13px] ${note.tone === "error" ? "text-[#ff3b30]" : "text-[#8e8e93]"}`} role="status">
+          {note.text}
+        </p>
+      )}
 
       {queue.length > 0 && (
         <button
