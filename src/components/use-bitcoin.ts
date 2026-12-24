@@ -18,7 +18,7 @@ export function useBitcoinBook(enabled: boolean, reloadKey = 0) {
       setTrades([]);
       setHoldings([]);
       setReady(true);
-      return;
+      return true;
     }
     const [tradeRes, holdingRes] = await Promise.all([
       supabase.from("finance_crypto_trades").select(TRADE_COLUMNS),
@@ -27,6 +27,7 @@ export function useBitcoinBook(enabled: boolean, reloadKey = 0) {
     if (!tradeRes.error && tradeRes.data) setTrades(tradeRes.data.map(normalizeTrade));
     if (!holdingRes.error && holdingRes.data) setHoldings(holdingRes.data.map(normalizeHolding));
     setReady(true);
+    return !tradeRes.error && !holdingRes.error;
   }, []);
 
   useEffect(() => {

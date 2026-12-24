@@ -7,6 +7,7 @@ import { formatAmountKc, formatPragueStamp } from "@/lib/cz-money";
 import { formatKc, monthTitle, pad2, pragueMonthKey, pragueParts } from "@/lib/format";
 import { BitcoinSection } from "./bitcoin-section";
 import { useBitcoinBook } from "./use-bitcoin";
+import { investmentsRefreshNote, waitAtLeast, type RefreshNote } from "@/lib/refresh-feedback";
 import { buildInvestments, HOLDING_KINDS, latestHolding, type HoldingKind } from "@/lib/investments";
 import { getSupabase } from "@/lib/supabase";
 import { AUTO_SNAPSHOT_NOTE, isSnapshotStale, newestSnapshot } from "@/lib/t212-tax";
@@ -50,31 +51,51 @@ export function InvestmentsScreen({
   const [saving, setSaving] = useState(false);
   const [formMessage, setFormMessage] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [refreshNote, setRefreshNote] = useState<RefreshNote | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (manual = false) => {
     setNow(new Date());
+    const started = Date.now();
     const supabase = getSupabase();
     if (!supabase) {
       setRows(localRows);
       setSnapshots([]);
       setOffline(true);
+      if (manual) {
+        setLoading(true);
+        await waitAtLeast(started);
+        setLoading(false);
+        setRefreshNote(investmentsRefreshNote(true, new Date()));
+      }
       return;
     }
     setLoading(true);
-    const [tx, snaps] = await Promise.all([
-      supabase.from("finance_transactions").select(COLUMNS),
-      supabase.from("finance_holdings_snapshots").select(SNAPSHOT_COLUMNS),
-    ]);
-    setLoading(false);
-    if (tx.error || !tx.data) {
+    if (manual) setRefreshNote(null);
+    try {
+      const [tx, snaps] = await Promise.all([
+        supabase.from("finance_transactions").select(COLUMNS),
+        supabase.from("finance_holdings_snapshots").select(SNAPSHOT_COLUMNS),
+      ]);
+      const ok = !tx.error && Boolean(tx.data) && !snaps.error;
+      if (manual) await waitAtLeast(started);
+      if (tx.error || !tx.data) {
+        setRows(localRows);
+        setOffline(true);
+      } else {
+        setOffline(false);
+        setRows(tx.data as Transaction[]);
+      }
+      if (!snaps.error && snaps.data) setSnapshots(snaps.data.map(normalizeSnapshot));
+      setReloadKey((value) => value + 1);
+      if (manual) setRefreshNote(investmentsRefreshNote(ok, new Date()));
+    } catch {
+      if (manual) await waitAtLeast(started);
       setRows(localRows);
       setOffline(true);
-    } else {
-      setOffline(false);
-      setRows(tx.data as Transaction[]);
+      if (manual) setRefreshNote(investmentsRefreshNote(false, new Date()));
+    } finally {
+      setLoading(false);
     }
-    if (!snaps.error && snaps.data) setSnapshots(snaps.data.map(normalizeSnapshot));
-    setReloadKey((value) => value + 1);
   }, [localRows]);
 
   useEffect(() => {
@@ -135,15 +156,24 @@ export function InvestmentsScreen({
         <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em]">Investice</h1>
         <button
           type="button"
-          className="press mt-1 text-[15px] font-semibold text-[#007AFF] disabled:opacity-40"
-          onClick={() => void refresh()}
+          className="press mt-1 flex min-h-11 items-center text-[15px] font-semibold text-[#007AFF] disabled:opacity-40"
+          onClick={() => void refresh(true)}
           disabled={loading}
+          aria-busy={loading}
         >
-          {loading ? "Načítám…" : "Aktualizovat"}
+          {loading ? "Aktualizuju…" : "Aktualizovat"}
         </button>
       </header>
-      {offline && (
+      {refreshNote && (
+        <p className={`mb-3 text-[13px] ${refreshNote.tone === "error" ? "text-[#ff3b30]" : "text-[#8e8e93]"}`} role="status">
+          {refreshNote.text}
+        </p>
+      )}
+      {offline && !refreshNote && (
         <p className="mb-3 text-[13px] text-[#8e8e93]">Offline. Ukazuju, co je uložené v telefonu.</p>
+      )}
+      {offline && refreshNote?.tone === "error" && (
+        <p className="mb-3 text-[13px] text-[#8e8e93]">Ukazuju, co je uložené v telefonu.</p>
       )}
 
       <BitcoinSection
