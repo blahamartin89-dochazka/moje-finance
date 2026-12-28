@@ -9,7 +9,16 @@ import { NewCategorySheet } from "./new-category-sheet";
 import { asksForSubcategory, assignChoices, childCategories, isIncomeCategory, categoryTapSaves, paymentSheetMark, sheetCategoryToSave } from "@/lib/categories";
 import { parseMoney, shortPlace } from "@/lib/format";
 import { incomeDetailLabel, paymentRole, paymentRoleLabel } from "@/lib/select";
-import { canSplitAmount, formatSplitMoney, parseSplitAmount, splitAmountError, splitParts } from "@/lib/split-payment";
+import {
+  canSplitAmount,
+  formatSplitMoney,
+  originalSplitCategoryLabel,
+  parseSplitAmount,
+  splitAmountError,
+  splitCategoryHeading,
+  splitConfirmLabel,
+  splitParts,
+} from "@/lib/split-payment";
 import { MoneyAmount } from "./money-amount";
 import type { Category, Transaction } from "@/lib/types";
 
@@ -69,6 +78,10 @@ export function PaymentSheet({
   const amount = parseMoney(amountText);
   const secondAmount = parseSplitAmount(secondText);
   const parts = payment && secondAmount != null ? splitParts(payment.amount, secondAmount) : null;
+  const canSplit = Boolean(payment && canSplitAmount(payment.amount));
+  const originalCategoryLabel = payment ? originalSplitCategoryLabel(categories, payment.category) : "Bez kategorie";
+  const splitCategoryLabel = secondCategory ? originalSplitCategoryLabel(categories, secondCategory) : null;
+  const remainderAmount = parts ? parts.first : payment && !secondText.trim() ? payment.amount : null;
 
   function save(explicit?: string | null): boolean {
     if (!payment) return false;
@@ -87,6 +100,12 @@ export function PaymentSheet({
     return true;
   }
 
+  function beginSplit() {
+    setSplitting(true);
+    setError("");
+    setSecondNote(note);
+  }
+
   function confirmSplit() {
     if (!payment) return;
     const amountError = splitAmountError(payment.amount, secondAmount);
@@ -95,7 +114,7 @@ export function PaymentSheet({
       return;
     }
     if (!secondCategory) {
-      setError("Vyber kategorii pro druhou část.");
+      setError("Vyber kategorii pro oddělenou část.");
       return;
     }
     if (!parts) return;
@@ -117,7 +136,18 @@ export function PaymentSheet({
     <Sheet open={Boolean(payment)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         title={splitting ? "Rozdělit platbu" : shortPlace(payment?.merchant) || "Platba"}
-        description={splitting ? "Zadej částku druhé části. Zbytek zůstane u původní platby." : "Uprav částku, kategorii nebo platbu smaž."}
+        description={splitting ? "Oddělená část se stane novou platbou. Zbytek zůstane u původní." : "Uprav částku, kategorii nebo platbu smaž."}
+        headerAction={
+          payment && !splitting && canSplit ? (
+            <button
+              type="button"
+              className="press mt-0.5 shrink-0 rounded-full bg-[#e8f1ff] px-3 py-1.5 text-[14px] font-semibold text-[#007AFF]"
+              onClick={beginSplit}
+            >
+              Rozdělit
+            </button>
+          ) : undefined
+        }
       >
         {payment && splitting && (
           <div className="space-y-3">
@@ -125,49 +155,51 @@ export function PaymentSheet({
               ← Zpět k platbě
             </button>
             <p className="text-[15px] text-[#3a3a3c]">
-              Původní částka {formatSplitMoney(payment.amount, payment.currency)}
+              Celkem {formatSplitMoney(payment.amount, payment.currency)}
             </p>
-            <label className="block text-[13px] font-semibold text-[#8e8e93]">
-              Částka druhé části
-              <Input
-                aria-label="Částka druhé části"
-                inputMode="decimal"
-                value={secondText}
-                onChange={(event) => {
-                  setSecondText(event.target.value);
-                  setError("");
-                }}
-                placeholder="Například kolik byl alkohol"
-                className="mt-1 font-normal"
-              />
-            </label>
-            <div className="rounded-2xl bg-[#f6f6f8] px-3 py-3">
-              <p className="text-[13px] font-semibold text-[#8e8e93]">Zbytek pro původní platbu</p>
-              <p className="mt-1 text-[22px] font-bold tracking-tight text-[#1c1c1e]">
-                {parts ? formatSplitMoney(parts.first, payment.currency) : "—"}
-              </p>
-              {parts && (
-                <p className="mt-1 text-[13px] text-[#8e8e93]">
-                  Druhá část {formatSplitMoney(parts.second, payment.currency)}
+            <div className="grid gap-2">
+              <section className="rounded-2xl bg-[#f6f6f8] px-3 py-3">
+                <p className="text-[13px] font-semibold text-[#8e8e93]">Původní platba (zbytek)</p>
+                <p className="mt-1 text-[22px] font-bold tracking-tight text-[#1c1c1e]">
+                  {remainderAmount != null ? formatSplitMoney(remainderAmount, payment.currency) : "—"}
                 </p>
-              )}
+                <p className="mt-1 text-[14px] font-semibold text-[#1c1c1e]">{originalCategoryLabel}</p>
+                {!payment.category && (
+                  <p className="mt-1 text-[13px] text-[#3a3a3c]">Původní platba zůstává na zbytku.</p>
+                )}
+              </section>
+              <section className="rounded-2xl bg-[#e8f1ff] px-3 py-3">
+                <label className="block text-[13px] font-semibold text-[#007AFF]">
+                  Oddělená část (nová platba)
+                  <Input
+                    aria-label="Částka oddělené části"
+                    inputMode="decimal"
+                    value={secondText}
+                    onChange={(event) => {
+                      setSecondText(event.target.value);
+                      setError("");
+                    }}
+                    placeholder="např. 250"
+                    className="mt-2 bg-white font-normal"
+                  />
+                </label>
+                <p className="mt-1 text-[13px] text-[#3a3a3c]">Tuhle částku zařadíš do kategorie níže.</p>
+              </section>
             </div>
             <Input
-              aria-label="Poznámka druhé části"
+              aria-label="Poznámka oddělené části"
               value={secondNote}
               onChange={(event) => setSecondNote(event.target.value)}
-              placeholder="Poznámka druhé části"
+              placeholder="Poznámka oddělené části"
             />
-            {secondCategory && (
-              <p className="text-[14px] font-semibold text-[#1c1c1e]">
-                Vybráno: {categories.find((item) => item.id === secondCategory)?.label ?? "kategorie"}
-              </p>
-            )}
             {splitParentPick ? (
               <div>
                 <button type="button" className="press mb-2 flex min-h-11 w-full items-center rounded-2xl bg-[#e8f1ff] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setSplitParentPick(null)}>
                   ← Všechny kategorie
                 </button>
+                <p className="mb-2 text-[16px] font-bold tracking-tight text-[#1c1c1e]">
+                  {splitCategoryHeading(secondAmount, payment.currency)}
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   {childCategories(categories, splitParentPick).map((category) => (
                     <button key={category.id} type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${secondCategory === category.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setSecondCategory(category.id); setError(""); }}>
@@ -184,7 +216,9 @@ export function PaymentSheet({
               </div>
             ) : (
               <div>
-                <p className="mb-2 text-[13px] font-semibold text-[#8e8e93]">Kategorie druhé části</p>
+                <p className="mb-2 text-[16px] font-bold tracking-tight text-[#1c1c1e]">
+                  {splitCategoryHeading(secondAmount, payment.currency)}
+                </p>
                 <div className="grid grid-cols-3 gap-2">
                   {assignChoices(categories, payment.direction).map((category) => {
                     const mark = paymentSheetMark(categories, secondCategory);
@@ -210,7 +244,7 @@ export function PaymentSheet({
             )}
             {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
             <Button type="button" className="w-full" onClick={confirmSplit}>
-              Rozdělit
+              {splitConfirmLabel(parts?.second ?? null, splitCategoryLabel, payment.currency)}
             </Button>
           </div>
         )}
@@ -285,11 +319,6 @@ export function PaymentSheet({
             <Button type="button" className="w-full" onClick={() => { if (save()) onClose(); }}>
               Uložit
             </Button>
-            {canSplitAmount(payment.amount) && (
-              <Button type="button" variant="secondary" className="w-full" onClick={() => { setSplitting(true); setError(""); setSecondNote(note); }}>
-                Rozdělit platbu
-              </Button>
-            )}
             <Button
               type="button"
               variant={armed ? "destructive" : "secondary"}

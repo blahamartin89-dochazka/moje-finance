@@ -4,10 +4,10 @@ import { highestSeen, unseenNews } from "./news";
 
 describe("unseen news", () => {
   it("hides entries from a version that was already closed", () => {
-    const fresh = unseenNews(CHANGELOG, "muj-zivot-v42");
+    const fresh = unseenNews(CHANGELOG, "muj-zivot-v43");
     expect(fresh.length).toBeGreaterThan(0);
-    expect(fresh.every((item) => item.version > 42)).toBe(true);
-    expect(unseenNews(CHANGELOG, "muj-zivot-v43")).toEqual([]);
+    expect(fresh.every((item) => item.version > 43)).toBe(true);
+    expect(unseenNews(CHANGELOG, "muj-zivot-v44")).toEqual([]);
   });
 
   it("shows only the latest batch when nothing has been closed yet", () => {
