@@ -2,6 +2,7 @@ import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { pragueMonthKey } from "./format";
 import { createDemoState } from "./sample";
+import { splitParts } from "./split-payment";
 import type { AppState, Settings, Transaction } from "./types";
 
 function touch(row: Transaction, patch: Partial<Transaction>, now: Date): Transaction {
@@ -65,6 +66,49 @@ export function splitTransaction(
     transactions: [
       ...state.transactions.map((row) => (row.id === id ? touch(row, { category: null }, now) : row)),
       ...children,
+    ],
+  };
+}
+
+/**
+ * Split one payment into two standalone rows.
+ * The original keeps its id, category, date, merchant, account, currency, direction and external_id.
+ * The new row gets a fresh id, the chosen category, and no external_id so Supabase cannot collide.
+ */
+export function splitPayment(
+  state: AppState,
+  id: string,
+  secondAmount: number,
+  secondCategory: string,
+  secondNote?: string | null,
+  now = new Date(),
+): AppState {
+  const parent = state.transactions.find((row) => row.id === id);
+  if (!parent || !secondCategory) return state;
+  const parts = splitParts(parent.amount, secondAmount);
+  if (!parts) return state;
+  const stamp = now.toISOString();
+  const child: Transaction = {
+    ...parent,
+    id: crypto.randomUUID(),
+    amount: parts.second,
+    category: secondCategory,
+    note: secondNote === undefined ? parent.note : secondNote?.trim() || null,
+    external_id: null,
+    split_parent_id: null,
+    duplicate_of: null,
+    possible_duplicate_of: null,
+    created_at: stamp,
+    updated_at: stamp,
+    client_updated_at: stamp,
+  };
+  return {
+    ...state,
+    demo: false,
+    dirtyIds: dirty(state, [id, child.id]),
+    transactions: [
+      ...state.transactions.map((row) => (row.id === id ? touch(row, { amount: parts.first }, now) : row)),
+      child,
     ],
   };
 }

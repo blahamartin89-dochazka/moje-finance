@@ -9,6 +9,7 @@ import { NewCategorySheet } from "./new-category-sheet";
 import { asksForSubcategory, assignChoices, childCategories, isIncomeCategory, categoryTapSaves, paymentSheetMark, sheetCategoryToSave } from "@/lib/categories";
 import { parseMoney, shortPlace } from "@/lib/format";
 import { incomeDetailLabel, paymentRole, paymentRoleLabel } from "@/lib/select";
+import { canSplitAmount, formatSplitMoney, parseSplitAmount, splitAmountError, splitParts } from "@/lib/split-payment";
 import { MoneyAmount } from "./money-amount";
 import type { Category, Transaction } from "@/lib/types";
 
@@ -19,6 +20,8 @@ export function PaymentSheet({
   onSave,
   onDelete,
   onCreate,
+  onAddCategories,
+  onSplit,
 }: {
   payment: Transaction | null;
   categories: Category[];
@@ -26,6 +29,8 @@ export function PaymentSheet({
   onSave: (id: string, patch: Partial<Pick<Transaction, "amount" | "merchant" | "account" | "note" | "category">>) => void;
   onDelete: (id: string) => void;
   onCreate: (category: Category, child: Category | undefined, paymentId: string) => void;
+  onAddCategories: (categories: Category[]) => void;
+  onSplit: (id: string, secondAmount: number, category: string, note: string | null) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [parentPick, setParentPick] = useState<string | null>(null);
@@ -36,6 +41,11 @@ export function PaymentSheet({
   const [amountText, setAmountText] = useState("");
   const [armed, setArmed] = useState(false);
   const [error, setError] = useState("");
+  const [splitting, setSplitting] = useState(false);
+  const [secondText, setSecondText] = useState("");
+  const [secondNote, setSecondNote] = useState("");
+  const [secondCategory, setSecondCategory] = useState<string | null>(null);
+  const [splitParentPick, setSplitParentPick] = useState<string | null>(null);
 
   useEffect(() => {
     if (!payment) return;
@@ -47,11 +57,18 @@ export function PaymentSheet({
     setError("");
     setParentPick(null);
     setPendingId(null);
+    setSplitting(false);
+    setSecondText("");
+    setSecondNote(payment.note ?? "");
+    setSecondCategory(null);
+    setSplitParentPick(null);
     // Only when another payment opens. A later edit of the same payment must not wipe the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payment?.id]);
 
   const amount = parseMoney(amountText);
+  const secondAmount = parseSplitAmount(secondText);
+  const parts = payment && secondAmount != null ? splitParts(payment.amount, secondAmount) : null;
 
   function save(explicit?: string | null): boolean {
     if (!payment) return false;
@@ -70,13 +87,134 @@ export function PaymentSheet({
     return true;
   }
 
+  function confirmSplit() {
+    if (!payment) return;
+    const amountError = splitAmountError(payment.amount, secondAmount);
+    if (amountError) {
+      setError(amountError);
+      return;
+    }
+    if (!secondCategory) {
+      setError("Vyber kategorii pro druhou část.");
+      return;
+    }
+    if (!parts) return;
+    setError("");
+    onSplit(payment.id, parts.second, secondCategory, secondNote.trim() || null);
+    onClose();
+  }
+
+  function pickSplitCategory(categoryId: string) {
+    if (asksForSubcategory(categories, categoryId)) {
+      setSplitParentPick(categoryId);
+      return;
+    }
+    setSecondCategory(categoryId);
+    setError("");
+  }
+
   return (
     <Sheet open={Boolean(payment)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
-        title={shortPlace(payment?.merchant) || "Platba"}
-        description="Uprav částku, kategorii nebo platbu smaž."
+        title={splitting ? "Rozdělit platbu" : shortPlace(payment?.merchant) || "Platba"}
+        description={splitting ? "Zadej částku druhé části. Zbytek zůstane u původní platby." : "Uprav částku, kategorii nebo platbu smaž."}
       >
-        {payment && (
+        {payment && splitting && (
+          <div className="space-y-3">
+            <button type="button" className="press min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={() => { setSplitting(false); setError(""); setSplitParentPick(null); }}>
+              ← Zpět k platbě
+            </button>
+            <p className="text-[15px] text-[#3a3a3c]">
+              Původní částka {formatSplitMoney(payment.amount, payment.currency)}
+            </p>
+            <label className="block text-[13px] font-semibold text-[#8e8e93]">
+              Částka druhé části
+              <Input
+                aria-label="Částka druhé části"
+                inputMode="decimal"
+                value={secondText}
+                onChange={(event) => {
+                  setSecondText(event.target.value);
+                  setError("");
+                }}
+                placeholder="Například kolik byl alkohol"
+                className="mt-1 font-normal"
+              />
+            </label>
+            <div className="rounded-2xl bg-[#f6f6f8] px-3 py-3">
+              <p className="text-[13px] font-semibold text-[#8e8e93]">Zbytek pro původní platbu</p>
+              <p className="mt-1 text-[22px] font-bold tracking-tight text-[#1c1c1e]">
+                {parts ? formatSplitMoney(parts.first, payment.currency) : "—"}
+              </p>
+              {parts && (
+                <p className="mt-1 text-[13px] text-[#8e8e93]">
+                  Druhá část {formatSplitMoney(parts.second, payment.currency)}
+                </p>
+              )}
+            </div>
+            <Input
+              aria-label="Poznámka druhé části"
+              value={secondNote}
+              onChange={(event) => setSecondNote(event.target.value)}
+              placeholder="Poznámka druhé části"
+            />
+            {secondCategory && (
+              <p className="text-[14px] font-semibold text-[#1c1c1e]">
+                Vybráno: {categories.find((item) => item.id === secondCategory)?.label ?? "kategorie"}
+              </p>
+            )}
+            {splitParentPick ? (
+              <div>
+                <button type="button" className="press mb-2 flex min-h-11 w-full items-center rounded-2xl bg-[#e8f1ff] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setSplitParentPick(null)}>
+                  ← Všechny kategorie
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  {childCategories(categories, splitParentPick).map((category) => (
+                    <button key={category.id} type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${secondCategory === category.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setSecondCategory(category.id); setError(""); }}>
+                      {category.label}
+                    </button>
+                  ))}
+                  <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${secondCategory === splitParentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setSecondCategory(splitParentPick); setError(""); }}>
+                    Jen tuto kategorii
+                  </button>
+                  <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
+                    + Nová podkategorie
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="mb-2 text-[13px] font-semibold text-[#8e8e93]">Kategorie druhé části</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {assignChoices(categories, payment.direction).map((category) => {
+                    const mark = paymentSheetMark(categories, secondCategory);
+                    const active = category.id === mark.parentId;
+                    return (
+                      <button
+                        key={category.id}
+                        type="button"
+                        onClick={() => pickSplitCategory(category.id)}
+                        className={`press flex min-h-11 flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
+                      >
+                        <CategoryMark category={category} size={32} />
+                        <span className="text-[12px] font-semibold text-[#1c1c1e]">{category.label}</span>
+                        {active && mark.caption ? <span className="text-center text-[11px] font-medium text-[#3a3a3c]">{mark.caption}</span> : null}
+                      </button>
+                    );
+                  })}
+                  <button type="button" onClick={() => setCreating(true)} className="press flex min-h-11 flex-col items-center justify-center rounded-2xl bg-[#f6f6f8] px-2 py-2 text-[13px] font-semibold text-[#007AFF]">
+                    + Nová kategorie
+                  </button>
+                </div>
+              </div>
+            )}
+            {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
+            <Button type="button" className="w-full" onClick={confirmSplit}>
+              Rozdělit
+            </Button>
+          </div>
+        )}
+        {payment && !splitting && (
           <div className="space-y-3">
             <MoneyAmount
               amount={amount ?? payment.amount}
@@ -147,6 +285,11 @@ export function PaymentSheet({
             <Button type="button" className="w-full" onClick={() => { if (save()) onClose(); }}>
               Uložit
             </Button>
+            {canSplitAmount(payment.amount) && (
+              <Button type="button" variant="secondary" className="w-full" onClick={() => { setSplitting(true); setError(""); setSecondNote(note); }}>
+                Rozdělit platbu
+              </Button>
+            )}
             <Button
               type="button"
               variant={armed ? "destructive" : "secondary"}
@@ -167,10 +310,17 @@ export function PaymentSheet({
         {creating && (
           <NewCategorySheet
             existing={categories}
-            parent={parentPick ? categories.find((item) => item.id === parentPick) : undefined}
+            parent={(splitting ? splitParentPick : parentPick) ? categories.find((item) => item.id === (splitting ? splitParentPick : parentPick)) : undefined}
             onClose={() => setCreating(false)}
             onSave={(category, child) => {
               if (!payment) return;
+              if (splitting) {
+                onAddCategories(child ? [category, child] : [category]);
+                setSecondCategory(child?.id ?? category.id);
+                setCreating(false);
+                setSplitParentPick(null);
+                return;
+              }
               onCreate(category, child, payment.id);
               setCreating(false);
               onClose();

@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v42";
+export const APP_VERSION = "muj-zivot-v43";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 43, text: "V detailu platby jde jednu účtenku rozdělit na dvě kategorie, třeba jídlo a alkohol." },
   { version: 42, text: "Na Platbách je po Aktualizovat vidět načítání, čas a kolik nových plateb přibylo." },
   { version: 41, text: "Můžu utrácet ukazuje denní částku do výplaty a malý nákup už nehlásí zásah do rezervy." },
   { version: 40, text: "U každého dluhu si teď můžeš dopsat, za co je, a zapsat i vyšší splátku — zbytek splátek od konce se sám zkrátí." },
