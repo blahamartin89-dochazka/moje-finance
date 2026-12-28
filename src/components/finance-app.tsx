@@ -30,6 +30,7 @@ import {
   restoreTransactions,
   setCategoryHidden,
   setIncome,
+  splitPayment,
   splitTransaction,
   startFresh,
   updateSettings,
@@ -775,6 +776,10 @@ export function FinanceApp() {
             const next = assignCreatedCategory(state, [paymentId], category, child, now);
             commit(next);
             noteParentAssignment(next, [paymentId], child?.id ?? category.id);
+          }}
+          onAddCategories={(created) => commit(addCategories(state, created, now))}
+          onSplit={(id, secondAmount, category, note) => {
+            commit(splitPayment(state, id, secondAmount, category, note, now));
           }}
           onSave={(id, patch) => {
             const next = updateTransaction(state, id, patch, now);
