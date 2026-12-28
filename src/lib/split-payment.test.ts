@@ -6,9 +6,12 @@ import { monthActivity, unassignedPayments } from "./select";
 import {
   canSplitAmount,
   formatSplitMoney,
+  originalSplitCategoryLabel,
   parseSplitAmount,
   roundHalere,
   splitAmountError,
+  splitCategoryHeading,
+  splitConfirmLabel,
   splitParts,
 } from "./split-payment";
 import type { AppState, Transaction } from "./types";
@@ -61,10 +64,29 @@ describe("split amounts", () => {
     expect(splitParts(100, 0.001)).toBeNull();
     expect(canSplitAmount(0.01)).toBe(false);
     expect(canSplitAmount(0.02)).toBe(true);
-    expect(splitAmountError(100, null)).toBe("Zadej částku druhé části.");
-    expect(splitAmountError(100, 0)).toBe("Částka druhé části musí být větší než nula.");
-    expect(splitAmountError(100, 100)).toBe("Částka druhé části musí být menší než původní částka.");
+    expect(splitAmountError(100, null)).toBe("Zadej částku oddělené části.");
+    expect(splitAmountError(100, 0)).toBe("Částka oddělené části musí být větší než nula.");
+    expect(splitAmountError(100, 100)).toBe("Částka oddělené části musí být menší než původní částka.");
     expect(splitAmountError(100, 40)).toBeNull();
+  });
+
+  it("names the split part in the category heading and confirm button", () => {
+    expect(splitCategoryHeading(null, "CZK")).toBe("Vyber kategorii pro oddělenou část");
+    expect(splitCategoryHeading(250, "CZK")).toBe("Vyber kategorii pro oddělenou část (250\u00a0Kč)");
+    expect(splitConfirmLabel(null, null, "CZK")).toBe("Rozdělit platbu");
+    expect(splitConfirmLabel(250, null, "CZK")).toBe("Rozdělit platbu");
+    expect(splitConfirmLabel(250, "Alkohol", "CZK")).toBe("Oddělit 250\u00a0Kč do Alkohol");
+    expect(originalSplitCategoryLabel([{ id: "jidlo", label: "Jídlo" }], "jidlo")).toBe("Jídlo");
+    expect(originalSplitCategoryLabel([{ id: "jidlo", label: "Jídlo" }], null)).toBe("Bez kategorie");
+    expect(
+      originalSplitCategoryLabel(
+        [
+          { id: "auto", label: "Auto" },
+          { id: "nafta", label: "Nafta", parent_id: "auto" },
+        ],
+        "nafta",
+      ),
+    ).toBe("Auto · Nafta");
   });
 
   it("parses Czech decimals without rounding away haléře", () => {

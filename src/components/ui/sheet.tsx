@@ -12,11 +12,13 @@ export function SheetContent({
   description,
   children,
   className,
+  headerAction,
 }: {
   title: string;
   description?: string;
   children: React.ReactNode;
   className?: string;
+  headerAction?: React.ReactNode;
 }) {
   return (
     <Dialog.Portal>
@@ -28,7 +30,10 @@ export function SheetContent({
         )}
       >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[#e5e5ea]" />
-        <Dialog.Title className="text-[20px] font-bold tracking-tight text-[#1c1c1e]">{title}</Dialog.Title>
+        <div className="flex items-start justify-between gap-3">
+          <Dialog.Title className="min-w-0 flex-1 text-[20px] font-bold tracking-tight text-[#1c1c1e]">{title}</Dialog.Title>
+          {headerAction}
+        </div>
         <Dialog.Description className={description ? "mt-1 text-sm text-[#8e8e93]" : "sr-only"}>
           {description ?? title}
         </Dialog.Description>

@@ -39,10 +39,47 @@ export function splitParts(total: number, second: number): SplitParts | null {
 }
 
 export function splitAmountError(total: number, second: number | null): string | null {
-  if (second == null) return "Zadej částku druhé části.";
-  if (!(toHalere(second) > 0)) return "Částka druhé části musí být větší než nula.";
-  if (!splitParts(total, second)) return "Částka druhé části musí být menší než původní částka.";
+  if (second == null) return "Zadej částku oddělené části.";
+  if (!(toHalere(second) > 0)) return "Částka oddělené části musí být větší než nula.";
+  if (!splitParts(total, second)) return "Částka oddělené části musí být menší než původní částka.";
   return null;
+}
+
+/** Amount shown in the category heading once the user typed a positive split. */
+export function splitHeadingAmount(second: number | null): number | null {
+  if (second == null || !(toHalere(second) > 0)) return null;
+  return roundHalere(second);
+}
+
+export function splitCategoryHeading(second: number | null, currency: string | null | undefined): string {
+  const amount = splitHeadingAmount(second);
+  if (amount == null) return "Vyber kategorii pro oddělenou část";
+  return `Vyber kategorii pro oddělenou část (${formatSplitMoney(amount, currency)})`;
+}
+
+export function splitConfirmLabel(
+  second: number | null,
+  categoryLabel: string | null | undefined,
+  currency: string | null | undefined,
+): string {
+  const amount = splitHeadingAmount(second);
+  const label = categoryLabel?.trim();
+  if (amount == null || !label) return "Rozdělit platbu";
+  return `Oddělit ${formatSplitMoney(amount, currency)} do ${label}`;
+}
+
+export function originalSplitCategoryLabel(
+  categories: { id: string; label: string; parent_id?: string | null }[],
+  categoryId: string | null | undefined,
+): string {
+  if (!categoryId) return "Bez kategorie";
+  const category = categories.find((item) => item.id === categoryId);
+  if (!category) return "Bez kategorie";
+  if (category.parent_id) {
+    const parent = categories.find((item) => item.id === category.parent_id);
+    return parent ? `${parent.label} · ${category.label}` : category.label;
+  }
+  return category.label;
 }
 
 export function formatSplitMoney(amount: number, currency: string | null | undefined): string {
