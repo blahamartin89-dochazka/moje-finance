@@ -20,6 +20,7 @@ export function CategoryDetail({
   now,
   onClose,
   onRename,
+  onSaved,
   onHidden,
   onCreate,
   onOpenPayment,
@@ -30,6 +31,7 @@ export function CategoryDetail({
   now: Date;
   onClose: () => void;
   onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
+  onSaved: () => void;
   onHidden: (id: string, hidden: boolean) => void;
   onCreate: (category: Category) => void;
   onOpenPayment: (id: string) => void;
@@ -159,7 +161,7 @@ export function CategoryDetail({
           Přesunout {selected.length}
         </button>
       )}
-      <CategoryEditor key={target.id} category={target} onRename={onRename} />
+      <CategoryEditor key={target.id} category={target} onRename={onRename} onSaved={onSaved} />
       {!category.parent_id && category.id !== "prevod" && (
         <button type="button" className="mt-3 min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={() => setAddingChild(true)}>
           + Podkategorie
@@ -355,9 +357,11 @@ function MoveSheet({
 function CategoryEditor({
   category,
   onRename,
+  onSaved,
 }: {
   category: Category;
   onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
+  onSaved: () => void;
 }) {
   const [name, setName] = useState("");
   const [icon, setIcon] = useState<CategoryIcon>(category.icon);
@@ -373,9 +377,9 @@ function CategoryEditor({
       patch.color = color;
       patch.tint = tint;
     }
-    if (Object.keys(patch).length === 0) return;
-    onRename(category.id, patch);
+    if (Object.keys(patch).length > 0) onRename(category.id, patch);
     setName("");
+    onSaved();
   }
 
   return (

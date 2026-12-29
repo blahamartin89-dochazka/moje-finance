@@ -11,6 +11,8 @@ export function MoneyAmount({
   refund = false,
   income = false,
   large = false,
+  direction,
+  transfer = false,
 }: {
   amount: number;
   currency: string | null;
@@ -18,11 +20,14 @@ export function MoneyAmount({
   refund?: boolean;
   income?: boolean;
   large?: boolean;
+  direction?: "in" | "out";
+  transfer?: boolean;
 }) {
   const quote = crownQuote(amount, currency, bookedAt, useFx());
   const size = large ? "text-[44px] leading-none font-bold tracking-[-0.035em]" : "text-[16px] font-semibold";
-  const tone = refund || income ? "text-[#34C759]" : "";
-  const prefix = refund ? "−" : income ? "+" : "";
+  const incoming = direction ? direction === "in" : refund || income;
+  const tone = transfer ? "text-[#8e8e93]" : incoming ? "text-[#34C759]" : "";
+  const prefix = direction ? (direction === "in" ? "+" : "−") : refund ? "−" : income ? "+" : "";
   if (quote.status === "czk") {
     return <span className={`tabular-nums ${size} ${tone}`}>{prefix}{formatKc(amount)}</span>;
   }

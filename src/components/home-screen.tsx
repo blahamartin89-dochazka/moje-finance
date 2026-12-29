@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, RefreshCw } from "lucide-react";
-import { formatKc, monthHeading, pragueMonthKey, pragueYmd } from "@/lib/format";
+import { formatKc, monthHeading, pragueMonthKey, pragueYmd, shiftMonth } from "@/lib/format";
 import { type HoldingSnapshot } from "@/lib/investments";
-import { incomeReceived, spentInMonth } from "@/lib/select";
+import { categoryTotals, incomeReceived, spentInMonth } from "@/lib/select";
 import { nextPayday, obligationsUntilPayday } from "@/lib/spend-check";
 import { useFx, useFxRefresh } from "./fx-provider";
 import { useBitcoinBook } from "./use-bitcoin";
@@ -14,6 +14,10 @@ import { ScoreCard } from "./score-card";
 import { DebtDetailSheet } from "./debt-detail-sheet";
 import { financeScore } from "@/lib/score";
 import { TrendChart } from "./trend-chart";
+import { MonthSummaryCard } from "./month-summary-card";
+import { SpendDonutCard } from "./spend-donut-card";
+import { PayOverviewCard } from "./pay-overview-card";
+import { usePayTotals } from "./pay-screen";
 import { overviewRefreshNote, statusFromQueryError, waitAtLeast, type RefreshNote, type RefreshStatus } from "@/lib/refresh-feedback";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
@@ -27,6 +31,8 @@ export function HomeScreen({
   onToggleAmounts,
   onOpenPlatby,
   onOpenInvestice,
+  onOpenCategory,
+  onOpenCoPlatím,
   onRefreshData,
 }: {
   state: AppState;
@@ -37,6 +43,8 @@ export function HomeScreen({
   onToggleAmounts: () => void;
   onOpenPlatby: () => void;
   onOpenInvestice: () => void;
+  onOpenCategory: (id: string) => void;
+  onOpenCoPlatím: () => void;
   onRefreshData: () => Promise<RefreshStatus>;
 }) {
   const [holdings, setHoldings] = useState<HoldingSnapshot[]>([]);
@@ -46,6 +54,7 @@ export function HomeScreen({
   const [refreshNote, setRefreshNote] = useState<RefreshNote | null>(null);
   const [picture, setPicture] = useState<MoneyPicture | null>(null);
   const [debtsOpen, setDebtsOpen] = useState(false);
+  const [overviewMonth, setOverviewMonth] = useState(() => pragueMonthKey(now));
   const refreshFx = useFxRefresh();
 
   const loadHoldings = useCallback(async () => {
@@ -80,6 +89,10 @@ export function HomeScreen({
   const month = pragueMonthKey(now);
   const income = incomeReceived(state, month, fx);
   const spent = spentInMonth(state, month, fx);
+  const overviewIncome = incomeReceived(state, overviewMonth, fx);
+  const overviewSpent = spentInMonth(state, overviewMonth, fx);
+  const ranked = categoryTotals(state, overviewMonth, fx).filter((item) => item.total > 0);
+  const payTotals = usePayTotals(signedIn, active, reloadKey);
   const bitcoin = useBitcoinBook(active && signedIn, reloadKey);
   const onPicture = useCallback((next: MoneyPicture) => setPicture(next), []);
 
@@ -123,7 +136,7 @@ export function HomeScreen({
       <header className="mb-3 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-[22px] leading-none font-bold tracking-[-0.03em]">Přehled</h1>
-          <p className="mt-1 text-[13px] font-medium text-[#8e8e93]">{monthHeading(month, now)}</p>
+          <p className="mt-1 text-[13px] font-medium text-[#8e8e93]">{monthHeading(pragueMonthKey(now), now)}</p>
         </div>
         <button
           type="button"
@@ -152,6 +165,23 @@ export function HomeScreen({
             ? overviewRefreshNote("ok", updatedAt).text
             : "Zůstatky, platby, investice a kurzy"}
       </p>
+
+      <MonthSummaryCard
+        month={overviewMonth}
+        income={overviewIncome}
+        spent={overviewSpent}
+        budget={state.settings.living_budget}
+        onMonth={(delta) => setOverviewMonth((current) => shiftMonth(current, delta))}
+      />
+
+      <SpendDonutCard rows={ranked} total={overviewSpent} onOpenCategory={onOpenCategory} />
+
+      <PayOverviewCard
+        monthly={payTotals.monthly}
+        yearly={payTotals.yearly}
+        pending={payTotals.pending}
+        onOpen={onOpenCoPlatím}
+      />
 
       <SpendCard
         totalCash={picture?.bankCash ?? null}
