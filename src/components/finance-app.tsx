@@ -16,6 +16,7 @@ import { MoreMenu, UpcomingScreen, type MorePage } from "./more-screen";
 import { NewPasswordScreen } from "./new-password-screen";
 import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen, SettingsPanel } from "./paycheck-screen";
+import { PayScreen } from "./pay-screen";
 import { PaymentSheet } from "./payment-sheet";
 import {
   addCategories,
@@ -460,6 +461,14 @@ export function FinanceApp() {
               }}
               onOpenPlatby={() => setTab("platby")}
               onOpenInvestice={() => setTab("investice")}
+              onOpenCategory={(id) => {
+                setTab("kategorie");
+                setCategoryId(id);
+              }}
+              onOpenCoPlatím={() => {
+                setTab("vice");
+                setMorePage("coplatim");
+              }}
               onRefreshData={async () => {
                 const current = stateRef.current;
                 if (!current || !accountEmail) return "skipped";
@@ -523,6 +532,13 @@ export function FinanceApp() {
                     state={state}
                     onMonth={changeMonth}
                     onIncome={(month, amount) => commit(setIncome(state, month, amount, now))}
+                  />
+                )}
+                {morePage === "coplatim" && (
+                  <PayScreen
+                    signedIn={Boolean(accountEmail)}
+                    active={tab === "vice"}
+                    onOpenContracts={() => setMorePage("smlouvy")}
                   />
                 )}
                 {morePage === "smlouvy" && <ContractsScreen signedIn={Boolean(accountEmail)} active={tab === "vice"} />}
@@ -632,6 +648,10 @@ export function FinanceApp() {
                 }, now),
               )
             }
+            onSaved={() => {
+              setCategoryId(null);
+              setToast({ text: "Změna byla uložena." });
+            }}
             onHidden={(id, hidden) => commit(setCategoryHidden(state, id, hidden, now))}
             onCreate={(created) => commit(addCategory(state, created, now))}
             onOpenPayment={setEditingId}

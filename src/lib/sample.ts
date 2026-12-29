@@ -1,4 +1,4 @@
-import { DEFAULT_CATEGORIES } from "./categories";
+import { DEFAULT_CATEGORIES, ensureIncomeCategories, ensureTransferCategory } from "./categories";
 import { daysAgoIso, hoursAgoIso, pragueMonthKey } from "./format";
 import type { AppState, Transaction } from "./types";
 
@@ -135,6 +135,22 @@ export function createDemoState(now = new Date()): AppState {
       account: "Společný",
       category: null,
     }, stamp),
+    row(14, {
+      booked_at: daysAgoIso(now, 4, 9, 0),
+      amount: 42000,
+      merchant: "Výplata",
+      account: "Běžný účet",
+      category: "prijmy-vyplata",
+      direction: "in",
+    }, stamp),
+    row(15, {
+      booked_at: daysAgoIso(now, 5, 11, 10),
+      amount: 1500,
+      merchant: "Převod",
+      account: "Běžný účet",
+      category: "prevod",
+      direction: "in",
+    }, stamp),
   ];
 
   return {
@@ -147,7 +163,7 @@ export function createDemoState(now = new Date()): AppState {
       credit_balance: 3365,
       reserve_target: 30000,
       reserve_current: 3351,
-      categories: DEFAULT_CATEGORIES.map((category) => ({ ...category })),
+      categories: ensureIncomeCategories(ensureTransferCategory(DEFAULT_CATEGORIES.map((category) => ({ ...category })))),
       updated_at: stamp,
     },
     incomes: [{ month, income: 67000, updated_at: stamp }],

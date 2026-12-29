@@ -16,7 +16,9 @@ Na iPhonu otevři stránku v Safari → Sdílet → Přidat na plochu. Jméno ik
 
 ## Obrazovky
 
-- **Přehled** — měsíc, kroužek „Zbývá“ z rozpočtu na život (výchozí 20 000 Kč), součty kategorií od největší, poslední platby. Když něco čeká, nahoře je karta „3 platby k přiřazení“.
+- **Přehled** — měsíční shrnutí, kruhový graf útrat podle kategorií, karta Co platím, zůstatky a skóre. Šipky u shrnutí přepínají měsíc.
+- **Co platím** — ve Více dlaždice Domov, Auto, Předplatné, Rodina a pojištění a Ostatní. Klepnutí ukáže položky, jde je přidat, upravit i smazat.
+- **Platby** — seznam plateb se znaménkem + u příchozích a − u odchozích. Nepřiřazené otevřeš nahoře.
 - **Přiřadit** — jedna nepřiřazená platba a šest velkých kategorií. Jedno klepnutí ji zařadí a ukáže další. Rozdělit rozdělí částku mezi dvě kategorie. Plus přidá hotovost: částka a jedno klepnutí na kategorii.
 - **Výplata** — „Kolik přišlo“ a čtyři řádky. Nejdřív pevné platby a život, pak kreditka, zbytek napůl do rezervy a investic, dokud rezerva nedosáhne cíle. Pak jde většina do investic. Částky a názvy kategorií jsou v Nastavení.
 

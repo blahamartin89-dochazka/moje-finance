@@ -1,8 +1,11 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v44";
+export const APP_VERSION = "muj-zivot-v45";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 45, text: "Na Přehledu je kruhový graf útrat, měsíční shrnutí a karta Co platím." },
+  { version: 45, text: "Ve Více je Co platím: dlaždice Domov, Auto, Předplatné a Rodina, položky jde přidat, upravit i smazat." },
+  { version: 45, text: "Po uložení kategorie se detail zavře a ukáže se potvrzení. Platby mají znaménko + a −." },
   { version: 44, text: "Rozdělit je hned nahoře u platby a při dělení je jasné, kterou část dáváš do kategorie." },
   { version: 43, text: "V detailu platby jde jednu účtenku rozdělit na dvě kategorie, třeba jídlo a alkohol." },
   { version: 42, text: "Na Platbách je po Aktualizovat vidět načítání, čas a kolik nových plateb přibylo." },

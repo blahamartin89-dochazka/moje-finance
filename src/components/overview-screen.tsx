@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { formatListDate, formatOriginal, monthHeading, queueLabel, shortPlace } from "@/lib/format";
 import { foreignSpending, fxPending, incomeDetailLabel, monthActivity, paymentRole, paymentRoleLabel, unassignedPayments } from "@/lib/select";
-import { isIncomeCategory } from "@/lib/categories";
 import { TRANSFER_CATEGORY } from "@/lib/categories";
 import { paymentsRefreshNote, waitAtLeast, type PaymentsRefreshResult, type RefreshNote } from "@/lib/refresh-feedback";
 import { MoneyAmount } from "./money-amount";
@@ -194,7 +193,13 @@ function PaymentRow({
         <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">{meta}</span>
       </span>
       <span className="shrink-0">
-        <MoneyAmount amount={payment.amount} currency={payment.currency} bookedAt={payment.booked_at} refund={role === "refund"} income={role === "income" && isIncomeCategory(state.settings.categories, payment.category)} />
+        <MoneyAmount
+          amount={payment.amount}
+          currency={payment.currency}
+          bookedAt={payment.booked_at}
+          direction={payment.direction}
+          transfer={role === "transfer" || payment.category === "prevod" || category?.parent_id === "prevod"}
+        />
       </span>
     </button>
   );
