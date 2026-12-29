@@ -55,7 +55,18 @@ export function PayScreen({
   const [openGroup, setOpenGroup] = useState<PayGroupId | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmReady, setConfirmReady] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!confirmId) {
+      setConfirmReady(false);
+      return;
+    }
+    setConfirmReady(false);
+    const timer = window.setTimeout(() => setConfirmReady(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [confirmId]);
 
   const refresh = useCallback(async () => {
     if (!signedIn) {
@@ -303,7 +314,15 @@ export function PayScreen({
 
       <Sheet open={Boolean(opened)} onOpenChange={(open) => { if (!open) { setOpenGroup(null); setConfirmId(null); } }}>
         {opened && (
-          <SheetContent title={opened.label} description="Částka, den platby, účet a poznámka.">
+          <SheetContent
+            title={opened.label}
+            description="Částka, den platby, účet a poznámka."
+            headerAction={
+              <button type="button" className="min-h-11 px-1 text-[15px] font-semibold text-[#007AFF]" onClick={() => { setOpenGroup(null); setConfirmId(null); }}>
+                Zavřít
+              </button>
+            }
+          >
             {opened.items.length === 0 ? (
               <p className="text-[15px] text-[#8e8e93]">V téhle skupině zatím nic není.</p>
             ) : (
@@ -323,9 +342,13 @@ export function PayScreen({
                       group: item.group,
                     })
                   }
+                  confirmReady={confirmReady}
                   onAskDelete={() => setConfirmId(item.id)}
                   onCancelDelete={() => setConfirmId(null)}
-                  onDelete={() => void removeItem(item.id)}
+                  onDelete={() => {
+                    if (!confirmReady) return;
+                    void removeItem(item.id);
+                  }}
                   onOpenContracts={onOpenContracts}
                 />
               ))
@@ -343,7 +366,15 @@ export function PayScreen({
 
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null); }}>
         {draft && (
-          <SheetContent title={draft.id ? "Upravit platbu" : "Nová platba"} description="Skupina se uloží k položce.">
+          <SheetContent
+            title={draft.id ? "Upravit platbu" : "Nová platba"}
+            description="Skupina se uloží k položce."
+            headerAction={
+              <button type="button" className="min-h-11 px-1 text-[15px] font-semibold text-[#007AFF]" onClick={() => setDraft(null)}>
+                Zavřít
+              </button>
+            }
+          >
             <label className="block text-[13px] font-semibold text-[#8e8e93]">
               Název
               <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className="mt-1 h-11 w-full rounded-xl bg-[#f2f2f7] px-3 text-base font-normal text-[#1c1c1e] outline-none" />
@@ -390,6 +421,7 @@ export function PayScreen({
 function PayItemRow({
   item,
   confirming,
+  confirmReady,
   onEdit,
   onAskDelete,
   onCancelDelete,
@@ -398,6 +430,7 @@ function PayItemRow({
 }: {
   item: PayItem;
   confirming: boolean;
+  confirmReady: boolean;
   onEdit: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
@@ -415,18 +448,30 @@ function PayItemRow({
             {item.account ? ` · ${item.account}` : ""}
           </p>
           {item.note && <p className="mt-0.5 text-[13px] text-[#8e8e93]">{item.note}</p>}
-          {item.source === "contract" && <p className="mt-0.5 text-[12px] text-[#8e8e93]">Roční smlouva · {payGroupLabel(item.group)}</p>}
+          {item.source === "contract" && (
+            <p className="mt-0.5 text-[12px] text-[#8e8e93]">
+              {item.annual ? "Roční smlouva" : "Smlouva"} · {payGroupLabel(item.group)}
+            </p>
+          )}
         </div>
       </div>
       {item.editable ? (
         confirming ? (
-          <div className="mt-2 flex gap-2">
-            <button type="button" className="min-h-11 rounded-full bg-[#ff3b30] px-4 text-[15px] font-semibold text-white" onClick={onDelete}>
-              Opravdu smazat
-            </button>
-            <button type="button" className="min-h-11 rounded-full bg-[#f2f2f7] px-4 text-[15px] font-semibold" onClick={onCancelDelete}>
-              Nechat být
-            </button>
+          <div className="mt-2 rounded-2xl bg-[#fff1f0] px-3 py-3">
+            <p className="text-[14px] font-semibold text-[#1c1c1e]">Opravdu smazat {item.name}?</p>
+            <div className="mt-2 flex flex-col gap-2">
+              <button type="button" className="min-h-11 rounded-full bg-[#f2f2f7] px-4 text-[15px] font-semibold" onClick={onCancelDelete}>
+                Nechat být
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-full bg-[#ff3b30] px-4 text-[15px] font-semibold text-white disabled:opacity-40"
+                disabled={!confirmReady}
+                onClick={onDelete}
+              >
+                {confirmReady ? "Opravdu smazat" : "Potvrď smazání"}
+              </button>
+            </div>
           </div>
         ) : (
           <div className="mt-1 flex gap-3">

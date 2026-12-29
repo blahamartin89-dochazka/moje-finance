@@ -190,7 +190,7 @@ function PaymentRow({
         <span className="block truncate text-[16px] font-semibold text-[#1c1c1e]">
           {shortPlace(payment.merchant) || "Platba"}
         </span>
-        <span className="mt-0.5 block truncate text-[13px] text-[#8e8e93]">{meta}</span>
+        <span className="mt-0.5 block text-[13px] leading-4 text-[#8e8e93]">{meta}</span>
       </span>
       <span className="shrink-0">
         <MoneyAmount
