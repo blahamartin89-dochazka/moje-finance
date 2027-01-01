@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v46";
+export const APP_VERSION = "muj-zivot-v47";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 47, text: "Tlačítko Aktualizovat na Přehledu i na Platbách hned stáhne nové platby z Revolutu." },
   { version: 46, text: "Ve Více je Společné výdaje: kdo co platí, splátky dluhů a vyrovnání mezi partnery." },
   { version: 46, text: "Na Přehledu je karta, kdo má komu tento měsíc poslat vyrovnání." },
   { version: 46, text: "Podkategorii jde přesunout pod jinou hlavní kategorii. Platby v ní zůstanou." },

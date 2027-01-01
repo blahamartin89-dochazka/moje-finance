@@ -1,4 +1,5 @@
 import { pad2, pragueParts } from "./format";
+import { revolutAddedLabel } from "./revolut-sync";
 
 /** Keep the loading label on screen even when the request finishes immediately. */
 export const MIN_REFRESH_MS = 700;
@@ -8,6 +9,8 @@ export type RefreshStatus = "ok" | "offline" | "denied" | "skipped";
 export type PaymentsRefreshResult = {
   status: RefreshStatus;
   added: number;
+  revolutAdded?: number;
+  revolutError?: string | null;
 };
 
 export type RefreshNote = {
@@ -52,17 +55,40 @@ export function paymentsRefreshNote(result: PaymentsRefreshResult, at: Date): Re
   if (result.status === "skipped") {
     return { tone: "ok", text: `Aktualizováno ${clock} · platby jsou jen v telefonu` };
   }
+  if (result.revolutError) {
+    return { tone: "error", text: `Aktualizováno ${clock} · Revolut: ${result.revolutError}` };
+  }
+  if ((result.revolutAdded ?? 0) > 0 && result.added === result.revolutAdded) {
+    return { tone: "ok", text: `Aktualizováno ${clock} · ${revolutAddedLabel(result.revolutAdded!)}` };
+  }
   return { tone: "ok", text: `Aktualizováno ${clock} · ${newPaymentsLabel(result.added)}` };
 }
 
-export function overviewRefreshNote(status: RefreshStatus, at: Date): RefreshNote {
+export function overviewRefreshNote(
+  status: RefreshStatus,
+  at: Date,
+  extra?: { added?: number; revolutAdded?: number; revolutError?: string | null },
+): RefreshNote {
   if (status === "offline") {
     return { tone: "error", text: "Přehled se nepodařilo načíst. Zkontroluj připojení." };
   }
   if (status === "denied") {
     return { tone: "error", text: "Nejsi přihlášený. Přehled zůstal v telefonu." };
   }
-  return { tone: "ok", text: `Aktualizováno ${formatClock(at)}` };
+  const clock = formatClock(at);
+  if (extra?.revolutError) {
+    return { tone: "error", text: `Aktualizováno ${clock} · Revolut: ${extra.revolutError}` };
+  }
+  if ((extra?.revolutAdded ?? 0) > 0) {
+    return { tone: "ok", text: `Aktualizováno ${clock} · ${revolutAddedLabel(extra!.revolutAdded!)}` };
+  }
+  if (extra && (extra.added ?? 0) > 0) {
+    return { tone: "ok", text: `Aktualizováno ${clock} · ${newPaymentsLabel(extra.added!)}` };
+  }
+  if (extra) {
+    return { tone: "ok", text: `Aktualizováno ${clock} · nic nového` };
+  }
+  return { tone: "ok", text: `Aktualizováno ${clock}` };
 }
 
 export function investmentsRefreshNote(status: RefreshStatus | boolean, at: Date): RefreshNote {

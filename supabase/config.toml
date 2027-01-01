@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.finance-contracts-agent]
 verify_jwt = false
+
+[functions.finance-revolut-sync]
+verify_jwt = false

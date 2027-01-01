@@ -19,7 +19,7 @@ import { SpendDonutCard } from "./spend-donut-card";
 import { PayOverviewCard } from "./pay-overview-card";
 import { SharedSplitCard } from "./shared-split-card";
 import { usePayTotals } from "./pay-screen";
-import { overviewRefreshNote, statusFromQueryError, waitAtLeast, type RefreshNote, type RefreshStatus } from "@/lib/refresh-feedback";
+import { overviewRefreshNote, statusFromQueryError, waitAtLeast, type PaymentsRefreshResult, type RefreshNote } from "@/lib/refresh-feedback";
 import { getSupabase } from "@/lib/supabase";
 import type { AppState } from "@/lib/types";
 
@@ -48,7 +48,7 @@ export function HomeScreen({
   onOpenCategory: (id: string) => void;
   onOpenCoPlatím: () => void;
   onOpenSharedSplit: () => void;
-  onRefreshData: () => Promise<RefreshStatus>;
+  onRefreshData: () => Promise<PaymentsRefreshResult>;
 }) {
   const [holdings, setHoldings] = useState<HoldingSnapshot[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
@@ -111,7 +111,7 @@ export function HomeScreen({
     setRefreshNote(null);
     const started = Date.now();
     try {
-      const [syncStatus, holdingsOk, bitcoinOk] = await Promise.all([
+      const [syncResult, holdingsOk, bitcoinOk] = await Promise.all([
         onRefreshData(),
         loadHoldings(),
         bitcoin.refresh(),
@@ -119,13 +119,19 @@ export function HomeScreen({
       ]);
       await waitAtLeast(started);
       const at = new Date();
-      if (syncStatus === "offline" || syncStatus === "denied" || !holdingsOk || !bitcoinOk) {
-        setRefreshNote(overviewRefreshNote(syncStatus === "denied" ? "denied" : "offline", at));
+      if (syncResult.status === "offline" || syncResult.status === "denied" || !holdingsOk || !bitcoinOk) {
+        setRefreshNote(overviewRefreshNote(syncResult.status === "denied" ? "denied" : "offline", at));
         return;
       }
       setReloadKey((key) => key + 1);
       setUpdatedAt(at);
-      setRefreshNote(overviewRefreshNote(syncStatus, at));
+      setRefreshNote(
+        overviewRefreshNote(syncResult.status, at, {
+          added: syncResult.added,
+          revolutAdded: syncResult.revolutAdded,
+          revolutError: syncResult.revolutError,
+        }),
+      );
     } catch {
       await waitAtLeast(started);
       setRefreshNote(overviewRefreshNote("offline", new Date()));
@@ -166,7 +172,7 @@ export function HomeScreen({
           ? refreshNote.text
           : updatedAt
             ? overviewRefreshNote("ok", updatedAt).text
-            : "Zůstatky, platby, investice a kurzy"}
+            : "Zůstatky, platby (včetně Revolutu), investice a kurzy"}
       </p>
 
       <MonthSummaryCard
