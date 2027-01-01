@@ -5,12 +5,13 @@ import { formatKc, parseMoney } from "@/lib/format";
 import { loadSharedDebts } from "@/lib/debts-load";
 import { loadRecurringPayments } from "@/lib/recurring-load";
 import {
-  CUSTOM_ITEM_SUGGESTIONS,
   normalizeSharedSplit,
   paidByLabel,
   settleShared,
   settlementSentence,
+  sharedCheckedRows,
   sharedExpenseRows,
+  sharedPaidTotals,
   sharedSplitOf,
   suggestedMyIncome,
   type PaidBy,
@@ -46,8 +47,12 @@ export function SharedSplitScreen({
   const [draftName, setDraftName] = useState("");
   const [draftAmount, setDraftAmount] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [amountDraft, setAmountDraft] = useState("");
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [namesOpen, setNamesOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [draftPaidBy, setDraftPaidBy] = useState<PaidBy>("me");
 
   useEffect(() => {
     setSettings(sharedSplitOf(state));
@@ -69,6 +74,8 @@ export function SharedSplitScreen({
   const myIncome = settings.myIncomeOverride ?? hint.amount;
   const partnerIncome = settings.partnerIncome;
   const rows = useMemo(() => sharedExpenseRows(recurring, debts, settings), [recurring, debts, settings]);
+  const checked = sharedCheckedRows(rows);
+  const paid = sharedPaidTotals(rows);
   const result = myIncome != null && partnerIncome != null ? settleShared(myIncome, partnerIncome, rows) : null;
 
   function persist(next: SharedSplitSettings) {
@@ -123,10 +130,27 @@ export function SharedSplitScreen({
     const trimmed = name.trim();
     const amount = parseMoney(amountRaw);
     if (!trimmed || amount == null) return;
-    const item: SharedCustomItem = { id: crypto.randomUUID(), name: trimmed, amount, shared: true, paidBy: "me" };
+    const item: SharedCustomItem = { id: crypto.randomUUID(), name: trimmed, amount, shared: true, paidBy: draftPaidBy };
     persist({ ...settings, customItems: [...settings.customItems, item] });
     setDraftName("");
     setDraftAmount("");
+    setDraftPaidBy("me");
+    setAdding(false);
+  }
+
+  function saveAmount(row: { id: string; kind: "recurring" | "custom" | "debt" }) {
+    const amount = parseMoney(amountDraft);
+    if (amount == null) return;
+    if (row.kind === "custom") {
+      persist({
+        ...settings,
+        customItems: settings.customItems.map((item) => (item.id === row.id ? { ...item, amount } : item)),
+      });
+    } else {
+      persist({ ...settings, amountOverrides: { ...settings.amountOverrides, [row.id]: amount } });
+    }
+    setEditingId(null);
+    setAmountDraft("");
   }
 
   function saveCustom(id: string, name: string, amountRaw: string) {
@@ -187,6 +211,103 @@ export function SharedSplitScreen({
           </>
         ) : (
           <p className="text-[15px] leading-5 text-[#8e8e93]">Doplň oba čisté příjmy a vyrovnání se spočítá samo.</p>
+        )}
+      </section>
+
+      <section className="mt-4" data-testid="shared-overview">
+        <h2 className="mb-1.5 px-1 text-[15px] text-[#8e8e93]">Co spolu platíte</h2>
+        <div className="surface overflow-hidden">
+          {checked.length === 0 ? (
+            <p className="px-4 py-5 text-[15px] text-[#8e8e93]">Zatím nic společného. Přidej platbu níže.</p>
+          ) : (
+            checked.map((row) => (
+              <div key={`${row.kind}-${row.id}`} className="border-b border-black/[0.04] px-4 py-3 last:border-b-0">
+                <div className="flex min-h-11 items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] font-semibold">{row.name}</span>
+                    <span className="block text-[13px] text-[#8e8e93]">{paidByLabel(row.paidBy, settings.myName, settings.partnerName)}</span>
+                  </span>
+                  {editingId === row.id ? null : (
+                    <button
+                      type="button"
+                      className="min-h-11 shrink-0 text-[16px] font-semibold tabular-nums text-[#007AFF]"
+                      onClick={() => {
+                        setEditingId(row.id);
+                        setAmountDraft(String(row.amount));
+                        setConfirmId(null);
+                      }}
+                    >
+                      {formatKc(row.amount)}
+                    </button>
+                  )}
+                </div>
+                {editingId === row.id && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      value={amountDraft}
+                      onChange={(event) => setAmountDraft(event.target.value)}
+                      inputMode="decimal"
+                      aria-label={`Částka ${row.name}`}
+                      className="min-h-12 min-w-0 flex-1 rounded-xl bg-[#f2f2f7] px-3 text-base outline-none"
+                    />
+                    <button type="button" className="min-h-12 rounded-full bg-[#007AFF] px-4 text-[15px] font-semibold text-white" onClick={() => saveAmount(row)}>
+                      Uložit
+                    </button>
+                  </div>
+                )}
+                {row.kind === "custom" && confirmId !== row.id && editingId !== row.id && (
+                  <button type="button" className="mt-1 min-h-11 text-[15px] font-semibold text-[#ff3b30]" onClick={() => setConfirmId(row.id)}>
+                    Odebrat
+                  </button>
+                )}
+                {row.kind === "custom" && confirmId === row.id && (
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" className="min-h-11 rounded-full bg-[#ff3b30] px-4 text-[15px] font-semibold text-white" onClick={() => removeCustom(row.id)}>
+                      Opravdu odebrat
+                    </button>
+                    <button type="button" className="min-h-11 rounded-full bg-[#f2f2f7] px-4 text-[15px] font-semibold" onClick={() => setConfirmId(null)}>
+                      Nechat být
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+        <div className="surface mt-2 space-y-1 px-4 py-3">
+          <PayLine name="Celkem" amount={paid.total} />
+          <PayLine name={settings.myName} amount={paid.me} />
+          <PayLine name={settings.partnerName} amount={paid.partner} />
+          <PayLine name="Společný účet" amount={paid.joint} />
+        </div>
+        <button
+          type="button"
+          className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-[#007AFF] text-[16px] font-semibold text-white"
+          onClick={() => setAdding((open) => !open)}
+        >
+          + Přidat společnou platbu
+        </button>
+        {adding && (
+          <div className="surface mt-2 px-4 py-4">
+            <input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder="Název" className="min-h-12 w-full rounded-xl bg-[#f2f2f7] px-3 text-base outline-none" />
+            <input value={draftAmount} onChange={(event) => setDraftAmount(event.target.value)} placeholder="Měsíční částka" inputMode="decimal" className="mt-2 min-h-12 w-full rounded-xl bg-[#f2f2f7] px-3 text-base outline-none" />
+            <p className="mt-3 text-[12px] font-semibold text-[#8e8e93]">Kdo platí</p>
+            <div className="mt-1 flex rounded-xl bg-[#f2f2f7] p-1">
+              {PAYERS.map((payer) => (
+                <button
+                  key={payer}
+                  type="button"
+                  onClick={() => setDraftPaidBy(payer)}
+                  className={`min-h-11 flex-1 rounded-lg px-1 text-[12px] font-semibold ${draftPaidBy === payer ? "bg-white text-[#1c1c1e] shadow-sm" : "text-[#8e8e93]"}`}
+                >
+                  {paidByLabel(payer, settings.myName, settings.partnerName)}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="mt-3 min-h-12 w-full rounded-2xl bg-[#007AFF] text-[16px] font-semibold text-white" onClick={() => addCustom()}>
+              Přidat
+            </button>
+          </div>
         )}
       </section>
 
@@ -262,8 +383,16 @@ export function SharedSplitScreen({
       </section>
 
       <section className="mt-4">
-        <h2 className="mb-1.5 px-1 text-[15px] text-[#8e8e93]">Společné výdaje</h2>
-        <div className="surface overflow-hidden">
+        <button
+          type="button"
+          className="flex min-h-12 w-full items-center justify-between rounded-2xl bg-white px-4 text-left text-[16px] font-semibold text-[#007AFF]"
+          onClick={() => setPickerOpen((open) => !open)}
+        >
+          {pickerOpen ? "Skrýt výběr z Co platím" : "Vybrat další ze Co platím"}
+          <span aria-hidden>{pickerOpen ? "˄" : "˅"}</span>
+        </button>
+        {pickerOpen && (
+        <div className="surface mt-2 overflow-hidden">
           {rows.length === 0 ? (
             <p className="px-4 py-5 text-[15px] text-[#8e8e93]">Zatím tu nic není. Přidej položku níže.</p>
           ) : (
@@ -338,42 +467,7 @@ export function SharedSplitScreen({
             ))
           )}
         </div>
-      </section>
-
-      <section className="surface mt-3 px-4 py-4">
-        <p className="text-[14px] text-[#8e8e93]">Přidat položku jen do kalkulačky</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {CUSTOM_ITEM_SUGGESTIONS.filter((name) => !settings.customItems.some((item) => item.name === name)).map((name) => (
-            <button
-              key={name}
-              type="button"
-              className="min-h-11 rounded-full bg-[#f2f2f7] px-3 text-[14px] font-semibold"
-              onClick={() => setDraftName(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <input
-          value={draftName}
-          onChange={(event) => setDraftName(event.target.value)}
-          placeholder="Název"
-          className="mt-3 min-h-12 w-full rounded-xl bg-[#f2f2f7] px-3 text-base outline-none"
-        />
-        <input
-          value={draftAmount}
-          onChange={(event) => setDraftAmount(event.target.value)}
-          placeholder="Měsíční částka"
-          inputMode="decimal"
-          className="mt-2 min-h-12 w-full rounded-xl bg-[#f2f2f7] px-3 text-base outline-none"
-        />
-        <button
-          type="button"
-          className="mt-3 min-h-12 w-full rounded-2xl bg-[#007AFF] text-[16px] font-semibold text-white"
-          onClick={() => addCustom()}
-        >
-          Přidat
-        </button>
+        )}
       </section>
 
       <section className="mt-3">

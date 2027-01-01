@@ -1,3 +1,4 @@
+import { reparentSubcategory } from "./categories";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { pragueMonthKey } from "./format";
@@ -223,6 +224,13 @@ export function setCategoryHidden(state: AppState, id: string, hidden: boolean, 
     { categories: state.settings.categories.map((item) => (item.id === id ? { ...item, hidden } : item)) },
     now,
   );
+}
+
+/** Same settings sync as a rename: only the subcategory row changes, payments keep their category id. */
+export function moveSubcategory(state: AppState, subcategoryId: string, newParentId: string, now = new Date()): AppState {
+  const categories = reparentSubcategory(state.settings.categories, subcategoryId, newParentId);
+  if (!categories) return state;
+  return updateSettings(state, { categories }, now);
 }
 
 export function updateSettings(state: AppState, patch: Partial<Settings>, now = new Date()): AppState {

@@ -42,6 +42,8 @@ export type SharedSplitSettings = {
   /** Debt ids that are shared. Missing ids default to not shared. */
   sharedDebts: Record<string, boolean>;
   paidByDebts: Record<string, PaidBy>;
+  /** Calculator-only amounts for recurring payments and debts. The original records stay unchanged. */
+  amountOverrides: Record<string, number>;
   customItems: SharedCustomItem[];
 };
 
@@ -88,6 +90,7 @@ export const DEFAULT_SHARED_SPLIT: SharedSplitSettings = {
   paidByRecurring: {},
   sharedDebts: {},
   paidByDebts: {},
+  amountOverrides: {},
   customItems: [],
 };
 
@@ -106,6 +109,7 @@ export const DEMO_SHARED_SPLIT: SharedSplitSettings = {
   },
   sharedDebts: { "demo-pujcka": true },
   paidByDebts: { "demo-pujcka": "me" },
+  amountOverrides: {},
   customItems: [
     { id: "demo-sprava", name: "Správa budov", amount: 800, shared: true, paidBy: "partner" },
     { id: "demo-energie", name: "Energie", amount: 1400, shared: true, paidBy: "partner" },
@@ -143,6 +147,16 @@ function readFlagMap(value: unknown): Record<string, boolean> {
   if (!value || typeof value !== "object") return out;
   for (const [id, flag] of Object.entries(value as Record<string, unknown>)) {
     if (typeof flag === "boolean") out[id] = flag;
+  }
+  return out;
+}
+
+function readAmountMap(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!value || typeof value !== "object") return out;
+  for (const [id, amount] of Object.entries(value as Record<string, unknown>)) {
+    const parsed = asFiniteNumber(amount);
+    if (parsed != null && parsed >= 0) out[id] = Math.round(parsed);
   }
   return out;
 }
@@ -188,6 +202,7 @@ export function normalizeSharedSplit(value: unknown): SharedSplitSettings {
     paidByRecurring: readPaidByMap(row.paidByRecurring),
     sharedDebts: readFlagMap(row.sharedDebts),
     paidByDebts: readPaidByMap(row.paidByDebts),
+    amountOverrides: readAmountMap(row.amountOverrides),
     customItems,
   };
 }
@@ -200,6 +215,7 @@ export function sharedSplitOf(state: Pick<AppState, "settings" | "demo">): Share
         paidByRecurring: { ...DEMO_SHARED_SPLIT.paidByRecurring },
         sharedDebts: { ...DEMO_SHARED_SPLIT.sharedDebts },
         paidByDebts: { ...DEMO_SHARED_SPLIT.paidByDebts },
+        amountOverrides: { ...DEMO_SHARED_SPLIT.amountOverrides },
         customItems: DEMO_SHARED_SPLIT.customItems.map((item) => ({ ...item })),
       }
     : { ...DEFAULT_SHARED_SPLIT };
@@ -328,7 +344,7 @@ export function sharedExpenseRows(
   const fromPay = householdRecurring(recurring).map((row) => ({
     id: row.id,
     name: row.name,
-    amount: Math.round(row.amount_czk),
+    amount: settings.amountOverrides[row.id] ?? Math.round(row.amount_czk),
     shared: isRecurringShared(settings, row.id),
     paidBy: paidByOf(settings.paidByRecurring[row.id]),
     kind: "recurring" as const,
@@ -336,7 +352,7 @@ export function sharedExpenseRows(
   const fromDebts = debts.map((row) => ({
     id: row.id,
     name: row.name,
-    amount: Math.round(row.monthlyCzk),
+    amount: settings.amountOverrides[row.id] ?? Math.round(row.monthlyCzk),
     shared: isDebtShared(settings, row.id),
     paidBy: paidByOf(settings.paidByDebts[row.id]),
     kind: "debt" as const,
@@ -354,6 +370,20 @@ export function sharedExpenseRows(
 
 export function sharedExpenseTotal(rows: SharedExpenseRow[]): number {
   return rows.filter((row) => row.shared).reduce((sum, row) => sum + Math.round(row.amount), 0);
+}
+
+export function sharedCheckedRows(rows: SharedExpenseRow[]): SharedExpenseRow[] {
+  return rows.filter((row) => row.shared);
+}
+
+export function sharedPaidTotals(rows: SharedExpenseRow[]): { total: number; me: number; partner: number; joint: number } {
+  const checked = sharedCheckedRows(rows);
+  return {
+    total: sharedExpenseTotal(checked),
+    me: paidDirect(checked, "me"),
+    partner: paidDirect(checked, "partner"),
+    joint: paidDirect(checked, "joint"),
+  };
 }
 
 /** Split by income. Percents round to whole numbers; payments round to crowns and still add up to the total. */

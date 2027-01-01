@@ -5,7 +5,7 @@ import { CategoryMark } from "./category-mark";
 import { IconPicker } from "./icon-picker";
 import { NewCategorySheet } from "./new-category-sheet";
 import { Button } from "./ui/button";
-import { asksForSubcategory, assignChoices, childCategories, CATEGORY_COLORS } from "@/lib/categories";
+import { asksForSubcategory, assignChoices, childCategories, CATEGORY_COLORS, subcategoryMoveTargets } from "@/lib/categories";
 import { formatCrown, formatListDate, monthKeyOf, shortPlace } from "@/lib/format";
 import { crownQuote } from "@/lib/fx";
 import { MoneyAmount } from "./money-amount";
@@ -21,6 +21,7 @@ export function CategoryDetail({
   onClose,
   onRename,
   onSaved,
+  onReparent,
   onHidden,
   onCreate,
   onOpenPayment,
@@ -32,6 +33,7 @@ export function CategoryDetail({
   onClose: () => void;
   onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
   onSaved: () => void;
+  onReparent: (id: string, parentId: string) => void;
   onHidden: (id: string, hidden: boolean) => void;
   onCreate: (category: Category) => void;
   onOpenPayment: (id: string) => void;
@@ -68,9 +70,14 @@ export function CategoryDetail({
 
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-[#f2f2f7] px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
-      <button type="button" className="min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={onClose}>
-        Zpět
-      </button>
+      <div className="flex items-center justify-between">
+        <button type="button" className="min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={onClose}>
+          Zpět
+        </button>
+        <button type="button" aria-label="Zavřít" className="grid h-11 w-11 place-items-center rounded-full bg-white text-[22px] leading-none text-[#1c1c1e]" onClick={onClose}>
+          ×
+        </button>
+      </div>
       <div className="mt-3 flex items-center gap-3">
         <CategoryMark category={category} size={48} />
         <h1 className="text-[28px] font-bold tracking-[-0.03em]">{category.label}</h1>
@@ -161,7 +168,14 @@ export function CategoryDetail({
           Přesunout {selected.length}
         </button>
       )}
-      <CategoryEditor key={target.id} category={target} onRename={onRename} onSaved={onSaved} />
+      <CategoryEditor
+        key={target.id}
+        category={target}
+        categories={state.settings.categories}
+        onRename={onRename}
+        onSaved={onSaved}
+        onReparent={onReparent}
+      />
       {!category.parent_id && category.id !== "prevod" && (
         <button type="button" className="mt-3 min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={() => setAddingChild(true)}>
           + Podkategorie
@@ -356,17 +370,24 @@ function MoveSheet({
 
 function CategoryEditor({
   category,
+  categories,
   onRename,
   onSaved,
+  onReparent,
 }: {
   category: Category;
+  categories: Category[];
   onRename: (id: string, patch: { label?: string; icon?: CategoryIcon; color?: string; tint?: string }) => void;
   onSaved: () => void;
+  onReparent: (id: string, parentId: string) => void;
 }) {
   const [name, setName] = useState("");
   const [icon, setIcon] = useState<CategoryIcon>(category.icon);
   const [color, setColor] = useState(category.color);
   const [tint, setTint] = useState(category.tint);
+  const [pickingParent, setPickingParent] = useState(false);
+  const [pendingParent, setPendingParent] = useState<Category | null>(null);
+  const targets = category.parent_id ? subcategoryMoveTargets(categories, category.id) : [];
 
   function save() {
     const label = name.trim();
@@ -416,6 +437,71 @@ function CategoryEditor({
       <Button type="button" className="mt-3 w-full" onClick={save}>
         Uložit
       </Button>
+      {category.parent_id && (
+        <button
+          type="button"
+          className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-white text-[16px] font-semibold text-[#007AFF]"
+          onClick={() => {
+            setPendingParent(null);
+            setPickingParent(true);
+          }}
+        >
+          Přesunout pod jinou kategorii
+        </button>
+      )}
+      {pickingParent && (
+        <div className="fixed inset-0 z-50">
+          <button type="button" aria-label="Zavřít" className="absolute inset-0 bg-black/40" onClick={() => { setPickingParent(false); setPendingParent(null); }} />
+          <div className="absolute inset-x-0 bottom-0 mx-auto max-h-[85dvh] w-full max-w-[430px] overflow-y-auto rounded-t-[28px] bg-white px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[#e5e5ea]" />
+            {pendingParent ? (
+              <>
+                <h2 className="text-[20px] font-bold tracking-tight">Přesunout {category.label} pod {pendingParent.label}?</h2>
+                <p className="mt-2 text-[15px] leading-5 text-[#8e8e93]">Platby zůstanou v {category.label.endsWith("ie") ? `${category.label.slice(0, -1)}i` : category.label}.</p>
+                <button
+                  type="button"
+                  className="mt-4 flex min-h-12 w-full items-center justify-center rounded-full bg-[#007AFF] text-[16px] font-semibold text-white"
+                  onClick={() => {
+                    onReparent(category.id, pendingParent.id);
+                    setPickingParent(false);
+                    setPendingParent(null);
+                    onSaved();
+                  }}
+                >
+                  Přesunout
+                </button>
+                <button
+                  type="button"
+                  className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full bg-[#f2f2f7] text-[16px] font-semibold"
+                  onClick={() => setPendingParent(null)}
+                >
+                  Zrušit
+                </button>
+              </>
+            ) : (
+              <>
+                <h2 className="text-[20px] font-bold tracking-tight">Kam přesunout {category.label}?</h2>
+                <div className="mt-4 space-y-2">
+                  {targets.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setPendingParent(item)}
+                      className="press flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-[#f6f6f8] px-3 text-left text-[16px] font-semibold"
+                    >
+                      <CategoryMark category={item} size={32} />
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="mt-3 flex min-h-12 w-full items-center text-[15px] font-semibold text-[#8e8e93]" onClick={() => setPickingParent(false)}>
+                  Zrušit
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

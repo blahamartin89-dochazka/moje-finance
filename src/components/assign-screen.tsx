@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { CategoryMark } from "./category-mark";
 import { NewCategorySheet } from "./new-category-sheet";
 import { asksForSubcategory, assignChoices, childCategories } from "@/lib/categories";
@@ -74,8 +74,13 @@ export function AssignScreen({
         <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em] text-[#1c1c1e]">Přiřadit</h1>
         <div className="flex items-center gap-2">
           {onDone && (
-            <button type="button" onClick={onDone} className="press h-11 rounded-full bg-[#007AFF] px-4 text-[16px] font-semibold text-white">
-              Hotovo
+            <button
+              type="button"
+              aria-label="Zavřít"
+              onClick={onDone}
+              className="press grid h-11 w-11 place-items-center rounded-full bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_rgba(16,24,40,0.06)]"
+            >
+              <X size={22} />
             </button>
           )}
           <button

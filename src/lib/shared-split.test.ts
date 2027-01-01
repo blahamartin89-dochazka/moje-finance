@@ -204,6 +204,20 @@ describe("shared expenses", () => {
     expect(rows.find((item) => item.id === "h")?.paidBy).toBe("me");
   });
 
+  it("uses a calculator amount override without changing the source payment", () => {
+    const settings = normalizeSharedSplit({
+      ...DEMO_SHARED_SPLIT,
+      amountOverrides: { h: 4700, d1: 1600 },
+    });
+    const rows = sharedExpenseRows(recurring, [{ id: "d1", name: "Splátka", monthlyCzk: 1500 }], settings);
+    expect(rows.find((item) => item.id === "h")?.amount).toBe(4700);
+    expect(rows.find((item) => item.id === "d1")?.amount).toBe(1600);
+    expect(recurring.find((item) => item.id === "h")?.amount_czk).toBe(4500);
+    const checked = rows.filter((item) => item.shared);
+    expect(checked.every((item) => item.shared)).toBe(true);
+    expect(checked.some((item) => item.id === "i" && item.shared)).toBe(true);
+  });
+
   it("defaults a missing payer to Já", () => {
     const settings = normalizeSharedSplit({ customItems: [{ id: "c1", name: "Plyn", amount: 100, shared: true }] });
     expect(settings.customItems[0]?.paidBy).toBe("me");

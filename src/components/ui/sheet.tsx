@@ -33,6 +33,11 @@ export function SheetContent({
         <div className="flex items-start justify-between gap-3">
           <Dialog.Title className="min-w-0 flex-1 text-[20px] font-bold tracking-tight text-[#1c1c1e]">{title}</Dialog.Title>
           {headerAction}
+          <Dialog.Close asChild>
+            <button type="button" aria-label="Zavřít" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#f2f2f7] text-[22px] leading-none text-[#1c1c1e]">
+              ×
+            </button>
+          </Dialog.Close>
         </div>
         <Dialog.Description className={description ? "mt-1 text-sm text-[#8e8e93]" : "sr-only"}>
           {description ?? title}

@@ -225,6 +225,42 @@ export function categoryRoot(categories: Category[], id: string | null | undefin
   return category?.parent_id || id;
 }
 
+/** Main categories a subcategory may move under. Income stays with income, spending with spending. */
+export function subcategoryMoveTargets(categories: Category[], subcategoryId: string): Category[] {
+  const subcategory = categories.find((item) => item.id === subcategoryId);
+  if (!subcategory?.parent_id) return [];
+  const income = isIncomeCategory(categories, subcategory.id);
+  return categories.filter((item) => {
+    if (item.parent_id || item.hidden) return false;
+    if (item.id === "prevod" || item.id === subcategory.parent_id) return false;
+    return isIncomeCategory(categories, item.id) === income;
+  });
+}
+
+function inheritedLook(child: Category, parent: Category | undefined): boolean {
+  if (!parent) return false;
+  return child.icon === parent.icon && child.color === parent.color && child.tint === parent.tint;
+}
+
+/** Moves one subcategory. Payment category ids stay the same. A main category cannot move. */
+export function reparentSubcategory(categories: Category[], subcategoryId: string, newParentId: string): Category[] | null {
+  const child = categories.find((item) => item.id === subcategoryId);
+  const nextParent = categories.find((item) => item.id === newParentId);
+  if (!child?.parent_id || !nextParent || nextParent.parent_id || nextParent.hidden) return null;
+  if (nextParent.id === "prevod" || nextParent.id === child.parent_id || nextParent.id === child.id) return null;
+  if (isIncomeCategory(categories, child.id) !== isIncomeCategory(categories, nextParent.id)) return null;
+  const oldParent = categories.find((item) => item.id === child.parent_id);
+  const takeLook = inheritedLook(child, oldParent);
+  return categories.map((item) => {
+    if (item.id !== child.id) return item;
+    return {
+      ...item,
+      parent_id: nextParent.id,
+      ...(takeLook ? { icon: nextParent.icon, color: nextParent.color, tint: nextParent.tint } : {}),
+    };
+  });
+}
+
 /** A new parent, plus a child when the optional subcategory name is filled. */
 export function newCategoryWithOptionalChild(
   existing: Category[],
