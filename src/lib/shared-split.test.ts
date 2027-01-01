@@ -3,16 +3,21 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDemoState } from "./sample";
 import {
+  DEMO_DEBTS,
   DEMO_SHARED_SPLIT,
+  activeDebtItems,
   householdRecurring,
   incomeFromCategory,
   normalizeSharedSplit,
   overviewSplitLine,
+  settleShared,
+  settlementSentence,
   sharedExpenseRows,
   sharedExpenseTotal,
   sharedSplitOf,
   splitByIncome,
   suggestedMyIncome,
+  type SharedExpenseRow,
 } from "./shared-split";
 import type { RecurringPayRow } from "./pay-groups";
 
@@ -24,6 +29,15 @@ const recurring: RecurringPayRow[] = [
   { id: "p", name: "Pojištění", amount_czk: 350, day_of_month: 15, account: null, kind: "trvala", note: null, active: true, pay_group: "rodina" },
   { id: "a", name: "Auto", amount_czk: 900, day_of_month: 8, account: null, kind: "trvala", note: null, active: true, pay_group: "auto" },
 ];
+
+function row(partial: Partial<SharedExpenseRow> & Pick<SharedExpenseRow, "id" | "amount" | "paidBy">): SharedExpenseRow {
+  return {
+    name: partial.name ?? partial.id,
+    shared: partial.shared ?? true,
+    kind: partial.kind ?? "custom",
+    ...partial,
+  };
+}
 
 describe("shared split math", () => {
   it("rounds percents and keeps the crown payments equal to the total", () => {
@@ -48,6 +62,81 @@ describe("shared split math", () => {
 
   it("returns nothing when both incomes are empty", () => {
     expect(splitByIncome(0, 0, 1000)).toBeNull();
+  });
+});
+
+describe("settlement", () => {
+  it("asks the partner to send the rest when I paid every shared item", () => {
+    const result = settleShared(42000, 28000, [
+      row({ id: "a", amount: 7350, paidBy: "me" }),
+      row({ id: "b", amount: 4900, paidBy: "me" }),
+    ]);
+    expect(result?.total).toBe(12250);
+    expect(result?.myFair ?? result?.myPay).toBe(7350);
+    expect(result?.myDirect).toBe(12250);
+    expect(result?.partnerDirect).toBe(0);
+    expect(result?.balance).toBe(4900);
+    expect(result?.myDirect + (result?.partnerDirect ?? 0) + (result?.jointTotal ?? 0)).toBe(result?.total);
+    expect(settlementSentence("Já", "Partnerka", result)).toBe("Partnerka ti má poslat 4\u00a0900\u00a0Kč.");
+  });
+
+  it("asks me to send money when the partner paid more than their share", () => {
+    const result = settleShared(50000, 50000, [
+      row({ id: "a", amount: 1000, paidBy: "partner" }),
+      row({ id: "b", amount: 1000, paidBy: "partner" }),
+    ]);
+    expect(result?.myPay).toBe(1000);
+    expect(result?.partnerPay).toBe(1000);
+    expect(result?.balance).toBe(-1000);
+    expect(settlementSentence("Já", "Partnerka", result)).toBe("Ty máš poslat partnerce 1\u00a0000\u00a0Kč.");
+  });
+
+  it("treats a difference of 100 Kč as settled and 101 Kč as not", () => {
+    const even = settleShared(50000, 50000, [
+      row({ id: "a", amount: 1100, paidBy: "me" }),
+      row({ id: "b", amount: 900, paidBy: "partner" }),
+    ]);
+    expect(even?.balance).toBe(100);
+    expect(even?.settled).toBe(true);
+    expect(settlementSentence("Já", "Partnerka", even)).toBe("Je to vyrovnané.");
+
+    const uneven = settleShared(50000, 50000, [
+      row({ id: "a", amount: 1101, paidBy: "me" }),
+      row({ id: "b", amount: 899, paidBy: "partner" }),
+    ]);
+    expect(uneven?.balance).toBe(101);
+    expect(uneven?.settled).toBe(false);
+  });
+
+  it("splits joint-account items by income and keeps both sends equal to the joint total", () => {
+    const result = settleShared(42000, 28000, [
+      row({ id: "food", amount: 6001, paidBy: "joint" }),
+      row({ id: "rent", amount: 4000, paidBy: "me" }),
+    ]);
+    expect(result?.jointTotal).toBe(6001);
+    expect((result?.myJointSend ?? 0) + (result?.partnerJointSend ?? 0)).toBe(6001);
+    expect(result?.myJointSend).toBe(Math.round(6001 * 42000 / 70000));
+    expect(result?.myDirect).toBe(4000);
+    expect(result?.myPay + result!.partnerPay).toBe(result?.total);
+    expect(result?.balance).toBe(4000 + result!.myJointSend - result!.myPay);
+  });
+
+  it("keeps fair shares, direct payments and the settlement consistent after rounding", () => {
+    const result = settleShared(33333, 16667, [
+      row({ id: "a", amount: 1001, paidBy: "me" }),
+      row({ id: "b", amount: 502, paidBy: "partner" }),
+      row({ id: "c", amount: 333, paidBy: "joint" }),
+    ]);
+    expect(result!.myPay + result!.partnerPay).toBe(result!.total);
+    expect(result!.myDirect + result!.partnerDirect + result!.jointTotal).toBe(result!.total);
+    expect(result!.myJointSend + result!.partnerJointSend).toBe(result!.jointTotal);
+    expect(result!.balance).toBe(result!.myDirect + result!.myJointSend - result!.myPay);
+    expect(result!.partnerDirect + result!.partnerJointSend - result!.partnerPay).toBe(-result!.balance);
+  });
+
+  it("writes the overview settlement line", () => {
+    const result = settleShared(42000, 28000, [row({ id: "a", amount: 10000, paidBy: "me" })]);
+    expect(overviewSplitLine("Já", "Partnerka", result)).toBe("Společné výdaje: partnerka ti pošle 4\u00a0000\u00a0Kč");
   });
 });
 
@@ -96,33 +185,49 @@ describe("suggested income", () => {
 
 describe("shared expenses", () => {
   it("prefills Domov and Rodina a pojištění and skips other groups", () => {
-    expect(householdRecurring(recurring).map((row) => row.name)).toEqual(["Hypotéka", "Internet", "Pojištění"]);
+    expect(householdRecurring(recurring).map((item) => item.name)).toEqual(["Hypotéka", "Internet", "Pojištění"]);
   });
 
-  it("counts only checked items, including custom calculator rows", () => {
+  it("counts only checked items, including custom calculator rows and shared debts", () => {
     const settings = normalizeSharedSplit({
       ...DEMO_SHARED_SPLIT,
       sharedRecurring: { i: false },
+      sharedDebts: { d1: true },
       customItems: [
-        { id: "c1", name: "Elektřina", amount: 1400, shared: true },
+        { id: "c1", name: "Elektřina", amount: 1400, shared: true, paidBy: "partner" },
         { id: "c2", name: "Plyn", amount: 900, shared: false },
       ],
     });
-    const rows = sharedExpenseRows(recurring, settings);
-    expect(sharedExpenseTotal(rows)).toBe(4500 + 350 + 1400);
+    const rows = sharedExpenseRows(recurring, [{ id: "d1", name: "Splátka", monthlyCzk: 1500 }], settings);
+    expect(sharedExpenseTotal(rows)).toBe(4500 + 350 + 1400 + 1500);
+    expect(rows.find((item) => item.id === "c1")?.paidBy).toBe("partner");
+    expect(rows.find((item) => item.id === "h")?.paidBy).toBe("me");
+  });
+
+  it("defaults a missing payer to Já", () => {
+    const settings = normalizeSharedSplit({ customItems: [{ id: "c1", name: "Plyn", amount: 100, shared: true }] });
+    expect(settings.customItems[0]?.paidBy).toBe("me");
+  });
+
+  it("takes the next unpaid installment of an active debt", () => {
+    expect(
+      activeDebtItems(
+        [{ id: "d1", creditor: "Banka", label: "Půjčka" }],
+        [
+          { debt_id: "d1", due_date: "2026-10-10", amount_czk: 2000, paid_at: "2026-10-10" },
+          { debt_id: "d1", due_date: "2026-12-10", amount_czk: 1800, paid_at: null },
+          { debt_id: "d1", due_date: "2026-11-10", amount_czk: 1800, paid_at: null },
+        ],
+      ),
+    ).toEqual([{ id: "d1", name: "Půjčka · Banka", monthlyCzk: 1800 }]);
   });
 
   it("uses sample calculator data in demo mode", () => {
     const state = createDemoState(NOW);
     const settings = sharedSplitOf(state);
     expect(settings.partnerIncome).toBe(28000);
-    expect(settings.customItems.map((item) => item.name)).toEqual(["Správa budov", "Jídlo a drogerie"]);
-  });
-
-  it("writes a short overview line", () => {
-    expect(overviewSplitLine("Já", "Partnerka", splitByIncome(42000, 28000, 12250))).toBe(
-      "Společné výdaje tento měsíc: já 7\u00a0350\u00a0Kč · partnerka 4\u00a0900\u00a0Kč",
-    );
+    expect(settings.customItems.map((item) => item.name)).toEqual(["Správa budov", "Energie", "Jídlo a drogerie"]);
+    expect(DEMO_DEBTS[0]?.monthlyCzk).toBe(1500);
   });
 });
 

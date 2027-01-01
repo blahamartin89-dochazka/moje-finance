@@ -2,16 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatKc, parseMoney } from "@/lib/format";
+import { loadSharedDebts } from "@/lib/debts-load";
 import { loadRecurringPayments } from "@/lib/recurring-load";
 import {
   CUSTOM_ITEM_SUGGESTIONS,
   normalizeSharedSplit,
+  paidByLabel,
+  settleShared,
+  settlementSentence,
   sharedExpenseRows,
-  sharedExpenseTotal,
   sharedSplitOf,
-  splitByIncome,
   suggestedMyIncome,
+  type PaidBy,
   type SharedCustomItem,
+  type SharedDebtItem,
   type SharedSplitSettings,
 } from "@/lib/shared-split";
 import type { RecurringPayRow } from "@/lib/pay-groups";
@@ -19,6 +23,8 @@ import type { AppState } from "@/lib/types";
 import { SampleBadge } from "./overview-screen";
 import { useHoldUpdate } from "./update-busy";
 import { useFx } from "./fx-provider";
+
+const PAYERS: PaidBy[] = ["me", "partner", "joint"];
 
 export function SharedSplitScreen({
   state,
@@ -34,6 +40,7 @@ export function SharedSplitScreen({
   const saved = sharedSplitOf(state);
   const [settings, setSettings] = useState<SharedSplitSettings>(saved);
   const [recurring, setRecurring] = useState<RecurringPayRow[]>([]);
+  const [debts, setDebts] = useState<SharedDebtItem[]>([]);
   const [myText, setMyText] = useState<string | null>(null);
   const [partnerText, setPartnerText] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -48,8 +55,10 @@ export function SharedSplitScreen({
 
   useEffect(() => {
     let cancelled = false;
-    void loadRecurringPayments(signedIn).then((rows) => {
-      if (!cancelled) setRecurring(rows);
+    void Promise.all([loadRecurringPayments(signedIn), loadSharedDebts(signedIn)]).then(([payRows, debtRows]) => {
+      if (cancelled) return;
+      setRecurring(payRows);
+      setDebts(debtRows);
     });
     return () => {
       cancelled = true;
@@ -59,9 +68,8 @@ export function SharedSplitScreen({
   const hint = suggestedMyIncome(state, state.month, settings.incomeMode, fx);
   const myIncome = settings.myIncomeOverride ?? hint.amount;
   const partnerIncome = settings.partnerIncome;
-  const rows = useMemo(() => sharedExpenseRows(recurring, settings), [recurring, settings]);
-  const total = sharedExpenseTotal(rows);
-  const result = myIncome != null && partnerIncome != null ? splitByIncome(myIncome, partnerIncome, total) : null;
+  const rows = useMemo(() => sharedExpenseRows(recurring, debts, settings), [recurring, debts, settings]);
+  const result = myIncome != null && partnerIncome != null ? settleShared(myIncome, partnerIncome, rows) : null;
 
   function persist(next: SharedSplitSettings) {
     const clean = normalizeSharedSplit(next);
@@ -89,22 +97,33 @@ export function SharedSplitScreen({
     persist({ ...settings, partnerIncome: parsed });
   }
 
-  function toggleRecurring(id: string, shared: boolean) {
-    persist({ ...settings, sharedRecurring: { ...settings.sharedRecurring, [id]: shared } });
+  function toggleShared(kind: "recurring" | "custom" | "debt", id: string, shared: boolean) {
+    if (kind === "recurring") persist({ ...settings, sharedRecurring: { ...settings.sharedRecurring, [id]: shared } });
+    else if (kind === "debt") persist({ ...settings, sharedDebts: { ...settings.sharedDebts, [id]: shared } });
+    else {
+      persist({
+        ...settings,
+        customItems: settings.customItems.map((item) => (item.id === id ? { ...item, shared } : item)),
+      });
+    }
   }
 
-  function toggleCustom(id: string, shared: boolean) {
-    persist({
-      ...settings,
-      customItems: settings.customItems.map((item) => (item.id === id ? { ...item, shared } : item)),
-    });
+  function setPaidBy(kind: "recurring" | "custom" | "debt", id: string, paidBy: PaidBy) {
+    if (kind === "recurring") persist({ ...settings, paidByRecurring: { ...settings.paidByRecurring, [id]: paidBy } });
+    else if (kind === "debt") persist({ ...settings, paidByDebts: { ...settings.paidByDebts, [id]: paidBy } });
+    else {
+      persist({
+        ...settings,
+        customItems: settings.customItems.map((item) => (item.id === id ? { ...item, paidBy } : item)),
+      });
+    }
   }
 
   function addCustom(name = draftName, amountRaw = draftAmount) {
     const trimmed = name.trim();
     const amount = parseMoney(amountRaw);
     if (!trimmed || amount == null) return;
-    const item: SharedCustomItem = { id: crypto.randomUUID(), name: trimmed, amount, shared: true };
+    const item: SharedCustomItem = { id: crypto.randomUUID(), name: trimmed, amount, shared: true, paidBy: "me" };
     persist({ ...settings, customItems: [...settings.customItems, item] });
     setDraftName("");
     setDraftAmount("");
@@ -136,7 +155,7 @@ export function SharedSplitScreen({
         <div>
           <h1 className="text-[34px] leading-none font-bold tracking-[-0.03em]">Společné výdaje</h1>
           <p className="mt-2 text-[14px] leading-5 text-[#8e8e93]">
-            Dva osobní účty a jeden společný. Sem pošlete svůj díl podle čistých příjmů.
+            Každý platí něco ze svého. Společný účet doplníte podle příjmů a rozdíl si vyrovnáte.
           </p>
         </div>
         {state.demo && <SampleBadge />}
@@ -145,20 +164,29 @@ export function SharedSplitScreen({
       <section className="surface px-4 py-4" data-testid="shared-split-result">
         {result ? (
           <>
-            <p className="text-[13px] font-semibold text-[#8e8e93]">Poměr příjmů</p>
-            <p className="mt-1 text-[28px] leading-none font-bold tabular-nums">
-              {result.myPercent} % · {result.partnerPercent} %
+            <p className="text-[13px] font-semibold text-[#8e8e93]">Vyrovnání</p>
+            <p className="mt-1 text-[22px] leading-7 font-bold" data-testid="settlement-sentence">
+              {settlementSentence(settings.myName, settings.partnerName, result)}
             </p>
+            <p className="mt-3 text-[13px] text-[#8e8e93]">Poměr příjmů {result.myPercent} % · {result.partnerPercent} %</p>
             <p className="mt-3 text-[15px] text-[#8e8e93]">Společné výdaje za měsíc</p>
             <p className="text-[22px] font-bold tabular-nums">{formatKc(result.total)}</p>
-            <p className="mt-3 text-[13px] text-[#8e8e93]">Na společný účet pošle</p>
-            <div className="mt-1 space-y-2">
-              <PayLine name={settings.myName} amount={result.myPay} />
-              <PayLine name={settings.partnerName} amount={result.partnerPay} />
+            <div className="mt-3 space-y-2">
+              <PayLine name={`Spravedlivý díl · ${settings.myName}`} amount={result.myPay} />
+              <PayLine name={`Spravedlivý díl · ${settings.partnerName}`} amount={result.partnerPay} />
+              <PayLine name={`${settings.myName} platí přímo`} amount={result.myDirect} />
+              <PayLine name={`${settings.partnerName} platí přímo`} amount={result.partnerDirect} />
             </div>
+            {result.jointTotal > 0 && (
+              <div className="mt-3 space-y-2">
+                <p className="text-[13px] text-[#8e8e93]">Na společný účet pošle</p>
+                <PayLine name={settings.myName} amount={result.myJointSend} />
+                <PayLine name={settings.partnerName} amount={result.partnerJointSend} />
+              </div>
+            )}
           </>
         ) : (
-          <p className="text-[15px] leading-5 text-[#8e8e93]">Doplň oba čisté příjmy a poměr se spočítá sám.</p>
+          <p className="text-[15px] leading-5 text-[#8e8e93]">Doplň oba čisté příjmy a vyrovnání se spočítá samo.</p>
         )}
       </section>
 
@@ -245,17 +273,36 @@ export function SharedSplitScreen({
                   <input
                     type="checkbox"
                     checked={row.shared}
-                    onChange={(event) =>
-                      row.kind === "recurring" ? toggleRecurring(row.id, event.target.checked) : toggleCustom(row.id, event.target.checked)
-                    }
+                    onChange={(event) => toggleShared(row.kind, row.id, event.target.checked)}
                     className="h-6 w-6 shrink-0 accent-[#007AFF]"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[16px] font-semibold">{row.name}</span>
-                    <span className="block text-[13px] text-[#8e8e93]">{row.kind === "custom" ? "Jen v kalkulačce" : "Z Co platím"}</span>
+                    <span className="block text-[13px] text-[#8e8e93]">
+                      {row.kind === "custom" ? "Jen v kalkulačce" : row.kind === "debt" ? "Splátka dluhu" : "Z Co platím"}
+                    </span>
                   </span>
                   <span className="shrink-0 text-[16px] font-semibold tabular-nums">{formatKc(row.amount)}</span>
                 </label>
+                {row.shared && (
+                  <div className="mt-2 pl-9">
+                    <p className="text-[12px] font-semibold text-[#8e8e93]">Kdo platí</p>
+                    <div className="mt-1 flex rounded-xl bg-[#f2f2f7] p-1">
+                      {PAYERS.map((payer) => (
+                        <button
+                          key={payer}
+                          type="button"
+                          onClick={() => setPaidBy(row.kind, row.id, payer)}
+                          className={`min-h-11 flex-1 rounded-lg px-1 text-[12px] font-semibold ${
+                            row.paidBy === payer ? "bg-white text-[#1c1c1e] shadow-sm" : "text-[#8e8e93]"
+                          }`}
+                        >
+                          {paidByLabel(payer, settings.myName, settings.partnerName)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {row.kind === "custom" && editingId !== row.id && confirmId !== row.id && (
                   <div className="mt-1 flex gap-3 pl-9">
                     <button type="button" className="min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={() => setEditingId(row.id)}>
@@ -361,8 +408,8 @@ export function SharedSplitScreen({
 function PayLine({ name, amount }: { name: string; amount: number }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="min-w-0 truncate text-[16px]">{name}</span>
-      <span className="shrink-0 text-[17px] font-semibold tabular-nums">{formatKc(amount)}</span>
+      <span className="min-w-0 truncate text-[15px]">{name}</span>
+      <span className="shrink-0 text-[16px] font-semibold tabular-nums">{formatKc(amount)}</span>
     </div>
   );
 }

@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { pragueMonthKey } from "@/lib/format";
+import { loadSharedDebts } from "@/lib/debts-load";
 import { loadRecurringPayments } from "@/lib/recurring-load";
 import {
   overviewSplitLine,
+  settleShared,
   sharedExpenseRows,
-  sharedExpenseTotal,
   sharedSplitOf,
-  splitByIncome,
   suggestedMyIncome,
+  type SharedDebtItem,
 } from "@/lib/shared-split";
 import type { RecurringPayRow } from "@/lib/pay-groups";
 import type { AppState } from "@/lib/types";
@@ -30,14 +31,17 @@ export function SharedSplitCard({
 }) {
   const fx = useFx();
   const [recurring, setRecurring] = useState<RecurringPayRow[]>([]);
+  const [debts, setDebts] = useState<SharedDebtItem[]>([]);
   const settings = sharedSplitOf(state);
   const month = pragueMonthKey(now);
 
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
-    void loadRecurringPayments(signedIn).then((rows) => {
-      if (!cancelled) setRecurring(rows);
+    void Promise.all([loadRecurringPayments(signedIn), loadSharedDebts(signedIn)]).then(([payRows, debtRows]) => {
+      if (cancelled) return;
+      setRecurring(payRows);
+      setDebts(debtRows);
     });
     return () => {
       cancelled = true;
@@ -47,10 +51,12 @@ export function SharedSplitCard({
   const line = useMemo(() => {
     const hint = suggestedMyIncome(state, month, settings.incomeMode, fx);
     const myIncome = settings.myIncomeOverride ?? hint.amount;
-    const total = sharedExpenseTotal(sharedExpenseRows(recurring, settings));
-    const result = myIncome != null && settings.partnerIncome != null ? splitByIncome(myIncome, settings.partnerIncome, total) : null;
+    const result =
+      myIncome != null && settings.partnerIncome != null
+        ? settleShared(myIncome, settings.partnerIncome, sharedExpenseRows(recurring, debts, settings))
+        : null;
     return overviewSplitLine(settings.myName, settings.partnerName, result);
-  }, [fx, month, recurring, settings, state]);
+  }, [debts, fx, month, recurring, settings, state]);
 
   return (
     <button

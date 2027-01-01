@@ -17,7 +17,7 @@ Na iPhonu otevři stránku v Safari → Sdílet → Přidat na plochu. Jméno ik
 ## Obrazovky
 
 - **Přehled** — měsíční shrnutí, kruhový graf útrat podle kategorií, karta Co platím, karta Společné výdaje, zůstatky a skóre. Šipky u shrnutí přepínají měsíc.
-- **Společné výdaje** — ve Více kalkulačka dílu podle čistých příjmů. Dva osobní účty a jeden společný. Příjem partnerky a vlastní položky se ukládají.
+- **Společné výdaje** — ve Více kalkulačka dílu podle čistých příjmů. U každé položky jde říct, kdo ji platí. Splátky dluhů jdou zaškrtnout. Výsledek ukáže vyrovnání.
 - **Co platím** — ve Více dlaždice Domov, Auto, Předplatné, Rodina a pojištění a Ostatní. Klepnutí ukáže položky, jde je přidat, upravit i smazat.
 - **Platby** — seznam plateb se znaménkem + u příchozích a − u odchozích. Nepřiřazené otevřeš nahoře.
 - **Přiřadit** — jedna nepřiřazená platba a šest velkých kategorií. Jedno klepnutí ji zařadí a ukáže další. Rozdělit rozdělí částku mezi dvě kategorie. Plus přidá hotovost: částka a jedno klepnutí na kategorii.
