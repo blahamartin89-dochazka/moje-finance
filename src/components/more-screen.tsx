@@ -81,6 +81,7 @@ export function MoreMenu({
   const received = incomeReceived(state, state.month);
   const details: Record<MorePage, string> = {
     vyplata: salary ? `naposledy ${formatKc(salary.amount)} · ${formatYmd(salary.day)}` : received > 0 ? `tento měsíc ${formatKc(received)}` : "zatím bez výplaty",
+    spolecne: "dělení podle čistých příjmů",
     coplatim: "pravidelné platby a smlouvy",
     smlouvy: contracts == null ? "smlouvy a termíny" : `${contracts} aktivní`,
     nastaveni: `rozpočet ${formatKc(state.settings.living_budget)}`,

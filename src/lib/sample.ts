@@ -1,5 +1,6 @@
 import { DEFAULT_CATEGORIES, ensureIncomeCategories, ensureTransferCategory } from "./categories";
 import { daysAgoIso, hoursAgoIso, pragueMonthKey } from "./format";
+import { DEMO_SHARED_SPLIT } from "./shared-split";
 import type { AppState, Transaction } from "./types";
 
 function id(n: number): string {
@@ -165,6 +166,10 @@ export function createDemoState(now = new Date()): AppState {
       reserve_current: 3351,
       categories: ensureIncomeCategories(ensureTransferCategory(DEFAULT_CATEGORIES.map((category) => ({ ...category })))),
       updated_at: stamp,
+      shared_split: {
+        ...DEMO_SHARED_SPLIT,
+        customItems: DEMO_SHARED_SPLIT.customItems.map((item) => ({ ...item })),
+      },
     },
     incomes: [{ month, income: 67000, updated_at: stamp }],
     pendingDeletes: [],

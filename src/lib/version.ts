@@ -1,8 +1,10 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v45";
+export const APP_VERSION = "muj-zivot-v46";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 46, text: "Ve Více je Společné výdaje: kalkulačka dílu podle čistých příjmů a společný účet." },
+  { version: 46, text: "Na Přehledu je karta, kolik má kdo tento měsíc poslat na společný účet." },
   { version: 45, text: "Na Přehledu je kruhový graf útrat, měsíční shrnutí a karta Co platím." },
   { version: 45, text: "Ve Více je Co platím: dlaždice Domov, Auto, Předplatné a Rodina, položky jde přidat, upravit i smazat." },
   { version: 45, text: "Po uložení kategorie se detail zavře a ukáže se potvrzení. Platby mají znaménko + a −." },

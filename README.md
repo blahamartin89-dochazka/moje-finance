@@ -16,7 +16,8 @@ Na iPhonu otevři stránku v Safari → Sdílet → Přidat na plochu. Jméno ik
 
 ## Obrazovky
 
-- **Přehled** — měsíční shrnutí, kruhový graf útrat podle kategorií, karta Co platím, zůstatky a skóre. Šipky u shrnutí přepínají měsíc.
+- **Přehled** — měsíční shrnutí, kruhový graf útrat podle kategorií, karta Co platím, karta Společné výdaje, zůstatky a skóre. Šipky u shrnutí přepínají měsíc.
+- **Společné výdaje** — ve Více kalkulačka dílu podle čistých příjmů. Dva osobní účty a jeden společný. Příjem partnerky a vlastní položky se ukládají.
 - **Co platím** — ve Více dlaždice Domov, Auto, Předplatné, Rodina a pojištění a Ostatní. Klepnutí ukáže položky, jde je přidat, upravit i smazat.
 - **Platby** — seznam plateb se znaménkem + u příchozích a − u odchozích. Nepřiřazené otevřeš nahoře.
 - **Přiřadit** — jedna nepřiřazená platba a šest velkých kategorií. Jedno klepnutí ji zařadí a ukáže další. Rozdělit rozdělí částku mezi dvě kategorie. Plus přidá hotovost: částka a jedno klepnutí na kategorii.
@@ -39,7 +40,7 @@ Migrace: `supabase/migrations/20261209080000_finance_ledger.sql`. Je jen přída
 ### Co migrace přidá
 
 - `finance_transactions` — platby, `user_id` výchozí `auth.uid()`, `category` null znamená nepřiřazeno, `external_id` a `duplicate_of` pro pozdější import.
-- `finance_settings` — rozpočet jednoho uživatele.
+- `finance_settings` — rozpočet jednoho uživatele. Sloupec `shared_split` drží nastavení kalkulačky Společné výdaje.
 - `finance_month_incomes` — výplata po měsících.
 - `finance_import_transaction` — idempotentní zápis pro pozdější serverový import. Volá ji jen service role.
 

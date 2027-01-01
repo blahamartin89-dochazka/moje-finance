@@ -17,6 +17,7 @@ import { NewPasswordScreen } from "./new-password-screen";
 import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen, SettingsPanel } from "./paycheck-screen";
 import { PayScreen } from "./pay-screen";
+import { SharedSplitScreen } from "./shared-split-screen";
 import { PaymentSheet } from "./payment-sheet";
 import {
   addCategories,
@@ -469,6 +470,10 @@ export function FinanceApp() {
                 setTab("vice");
                 setMorePage("coplatim");
               }}
+              onOpenSharedSplit={() => {
+                setTab("vice");
+                setMorePage("spolecne");
+              }}
               onRefreshData={async () => {
                 const current = stateRef.current;
                 if (!current || !accountEmail) return "skipped";
@@ -532,6 +537,13 @@ export function FinanceApp() {
                     state={state}
                     onMonth={changeMonth}
                     onIncome={(month, amount) => commit(setIncome(state, month, amount, now))}
+                  />
+                )}
+                {morePage === "spolecne" && (
+                  <SharedSplitScreen
+                    state={state}
+                    signedIn={Boolean(accountEmail)}
+                    onSave={(shared_split) => commit(updateSettings(state, { shared_split }, now))}
                   />
                 )}
                 {morePage === "coplatim" && (

@@ -17,6 +17,7 @@ import { TrendChart } from "./trend-chart";
 import { MonthSummaryCard } from "./month-summary-card";
 import { SpendDonutCard } from "./spend-donut-card";
 import { PayOverviewCard } from "./pay-overview-card";
+import { SharedSplitCard } from "./shared-split-card";
 import { usePayTotals } from "./pay-screen";
 import { overviewRefreshNote, statusFromQueryError, waitAtLeast, type RefreshNote, type RefreshStatus } from "@/lib/refresh-feedback";
 import { getSupabase } from "@/lib/supabase";
@@ -33,6 +34,7 @@ export function HomeScreen({
   onOpenInvestice,
   onOpenCategory,
   onOpenCoPlatím,
+  onOpenSharedSplit,
   onRefreshData,
 }: {
   state: AppState;
@@ -45,6 +47,7 @@ export function HomeScreen({
   onOpenInvestice: () => void;
   onOpenCategory: (id: string) => void;
   onOpenCoPlatím: () => void;
+  onOpenSharedSplit: () => void;
   onRefreshData: () => Promise<RefreshStatus>;
 }) {
   const [holdings, setHoldings] = useState<HoldingSnapshot[]>([]);
@@ -181,6 +184,14 @@ export function HomeScreen({
         yearly={payTotals.yearly}
         pending={payTotals.pending}
         onOpen={onOpenCoPlatím}
+      />
+
+      <SharedSplitCard
+        state={state}
+        now={now}
+        signedIn={signedIn}
+        active={active}
+        onOpen={onOpenSharedSplit}
       />
 
       <SpendCard
