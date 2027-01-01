@@ -45,9 +45,14 @@ export function NewCategorySheet({
 
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-[#f2f2f7] px-5 pt-[max(16px,env(safe-area-inset-top))] pb-8">
-      <button type="button" className="min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={onClose}>
-        Zrušit
-      </button>
+      <div className="flex items-center justify-between">
+        <button type="button" className="min-h-11 text-[15px] font-semibold text-[#007AFF]" onClick={onClose}>
+          Zrušit
+        </button>
+        <button type="button" aria-label="Zavřít" className="grid h-11 w-11 place-items-center rounded-full bg-white text-[22px] leading-none" onClick={onClose}>
+          ×
+        </button>
+      </div>
       <h1 className="mt-2 text-[28px] font-bold tracking-[-0.03em]">{parent ? "Nová podkategorie" : "Nová kategorie"}</h1>
       {parent && <p className="mt-1 text-[14px] text-[#8e8e93]">Patří pod {parent.label}. Ikona a barva jsou z ní.</p>}
       <label className="mt-4 block text-[13px] font-semibold text-[#8e8e93]">

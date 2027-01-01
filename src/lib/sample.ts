@@ -1,5 +1,6 @@
 import { DEFAULT_CATEGORIES, ensureIncomeCategories, ensureTransferCategory } from "./categories";
 import { daysAgoIso, hoursAgoIso, pragueMonthKey } from "./format";
+import { DEMO_SHARED_SPLIT } from "./shared-split";
 import type { AppState, Transaction } from "./types";
 
 function id(n: number): string {
@@ -78,7 +79,7 @@ export function createDemoState(now = new Date()): AppState {
       amount: 900,
       merchant: "dm",
       account: "Společný",
-      category: "nakupy",
+      category: "drogerie",
     }, stamp),
     row(7, {
       booked_at: daysAgoIso(now, 14, 19, 30),
@@ -163,8 +164,18 @@ export function createDemoState(now = new Date()): AppState {
       credit_balance: 3365,
       reserve_target: 30000,
       reserve_current: 3351,
-      categories: ensureIncomeCategories(ensureTransferCategory(DEFAULT_CATEGORIES.map((category) => ({ ...category })))),
+      categories: ensureIncomeCategories(
+        ensureTransferCategory([
+          ...DEFAULT_CATEGORIES.map((category) => ({ ...category })),
+          { id: "zdravi", label: "Péče a zdraví", icon: "heart", tint: "#FFE8E6", color: "#FF3B30" },
+          { id: "drogerie", label: "Drogerie", icon: "bag", tint: "#E7F0FF", color: "#3478F6", parent_id: "nakupy" },
+        ]),
+      ),
       updated_at: stamp,
+      shared_split: {
+        ...DEMO_SHARED_SPLIT,
+        customItems: DEMO_SHARED_SPLIT.customItems.map((item) => ({ ...item })),
+      },
     },
     incomes: [{ month, income: 67000, updated_at: stamp }],
     pendingDeletes: [],

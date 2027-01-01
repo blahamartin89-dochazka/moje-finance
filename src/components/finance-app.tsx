@@ -17,6 +17,7 @@ import { NewPasswordScreen } from "./new-password-screen";
 import { OverviewScreen } from "./overview-screen";
 import { PaycheckScreen, SettingsPanel } from "./paycheck-screen";
 import { PayScreen } from "./pay-screen";
+import { SharedSplitScreen } from "./shared-split-screen";
 import { PaymentSheet } from "./payment-sheet";
 import {
   addCategories,
@@ -34,6 +35,7 @@ import {
   splitPayment,
   splitTransaction,
   startFresh,
+  moveSubcategory,
   updateSettings,
   unmergePair,
   updateTransaction,
@@ -469,6 +471,10 @@ export function FinanceApp() {
                 setTab("vice");
                 setMorePage("coplatim");
               }}
+              onOpenSharedSplit={() => {
+                setTab("vice");
+                setMorePage("spolecne");
+              }}
               onRefreshData={async () => {
                 const current = stateRef.current;
                 if (!current || !accountEmail) return "skipped";
@@ -532,6 +538,13 @@ export function FinanceApp() {
                     state={state}
                     onMonth={changeMonth}
                     onIncome={(month, amount) => commit(setIncome(state, month, amount, now))}
+                  />
+                )}
+                {morePage === "spolecne" && (
+                  <SharedSplitScreen
+                    state={state}
+                    signedIn={Boolean(accountEmail)}
+                    onSave={(shared_split) => commit(updateSettings(state, { shared_split }, now))}
                   />
                 )}
                 {morePage === "coplatim" && (
@@ -618,19 +631,19 @@ export function FinanceApp() {
           aria-label="Obrazovky"
           className="relative z-30 flex shrink-0 border-t border-black/10 bg-white px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]"
         >
-          <TabButton active={tab === "prehled"} label="Přehled" onClick={() => setTab("prehled")}>
+          <TabButton active={tab === "prehled"} label="Přehled" onClick={() => { setAssigning(false); setCategoryId(null); setTab("prehled"); }}>
             <House size={20} strokeWidth={tab === "prehled" ? 2.3 : 1.8} />
           </TabButton>
-          <TabButton active={tab === "platby"} label="Platby" badge={queueCount} onClick={() => setTab("platby")}>
+          <TabButton active={tab === "platby"} label="Platby" badge={queueCount} onClick={() => { setAssigning(false); setCategoryId(null); setTab("platby"); }}>
             <Wallet size={20} strokeWidth={tab === "platby" ? 2.3 : 1.8} />
           </TabButton>
-          <TabButton active={tab === "kategorie"} label="Kategorie" onClick={() => setTab("kategorie")}>
+          <TabButton active={tab === "kategorie"} label="Kategorie" onClick={() => { setAssigning(false); setCategoryId(null); setTab("kategorie"); }}>
             <LayoutGrid size={20} strokeWidth={tab === "kategorie" ? 2.3 : 1.8} />
           </TabButton>
-          <TabButton active={tab === "investice"} label="Investice" onClick={() => setTab("investice")}>
+          <TabButton active={tab === "investice"} label="Investice" onClick={() => { setAssigning(false); setCategoryId(null); setTab("investice"); }}>
             <LineChart size={20} strokeWidth={tab === "investice" ? 2.3 : 1.8} />
           </TabButton>
-          <TabButton active={tab === "vice"} label="Více" onClick={() => { setMorePage(null); setTab("vice"); }}>
+          <TabButton active={tab === "vice"} label="Více" onClick={() => { setAssigning(false); setCategoryId(null); setMorePage(null); setTab("vice"); }}>
             <Ellipsis size={20} strokeWidth={tab === "vice" ? 2.3 : 1.8} />
           </TabButton>
         </nav>
@@ -651,6 +664,11 @@ export function FinanceApp() {
             onSaved={() => {
               setCategoryId(null);
               setToast({ text: "Změna byla uložena." });
+            }}
+            onReparent={(id, parentId) => {
+              const parent = state.settings.categories.find((item) => item.id === parentId);
+              commit(moveSubcategory(state, id, parentId, now));
+              setToast({ text: `Přesunuto pod ${parent?.label ?? "kategorii"}. Platby zůstaly.` });
             }}
             onHidden={(id, hidden) => commit(setCategoryHidden(state, id, hidden, now))}
             onCreate={(created) => commit(addCategory(state, created, now))}
@@ -756,7 +774,7 @@ export function FinanceApp() {
         )}
 
         {assigning && (
-          <div className="absolute inset-0 z-40 overflow-y-auto bg-[#f2f2f7]">
+          <div className="absolute inset-x-0 top-0 bottom-[calc(58px+env(safe-area-inset-bottom))] z-20 overflow-y-auto bg-[#f2f2f7]">
             <AssignScreen
               state={state}
               now={now}

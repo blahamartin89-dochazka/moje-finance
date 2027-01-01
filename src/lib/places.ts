@@ -10,6 +10,7 @@ export const TABS = [
 /** Screens opened from Více. Co je nového is the changelog, not a stored page. */
 export const MORE_ROWS = [
   { id: "vyplata", label: "Výplata", detail: "Kam půjde příjem" },
+  { id: "spolecne", label: "Společné výdaje", detail: "Dělení podle čistých příjmů" },
   { id: "coplatim", label: "Co platím", detail: "Pravidelné platby a smlouvy" },
   { id: "smlouvy", label: "Smlouvy", detail: "Smlouvy a jejich termíny" },
   { id: "nastaveni", label: "Nastavení", detail: "Rozpočet, import a účet" },

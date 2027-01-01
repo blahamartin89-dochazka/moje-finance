@@ -30,7 +30,7 @@ const settings: Settings = {
 describe("places", () => {
   it("keeps five tabs and puts výplata, smlouvy and nastavení under Více", () => {
     expect(TABS.map((tab) => tab.label)).toEqual(["Přehled", "Platby", "Kategorie", "Investice", "Více"]);
-    expect(MORE_ROWS.map((row) => row.label)).toEqual(expect.arrayContaining(["Výplata", "Smlouvy", "Nastavení", "Co je nového"]));
+    expect(MORE_ROWS.map((row) => row.label)).toEqual(expect.arrayContaining(["Výplata", "Společné výdaje", "Smlouvy", "Nastavení", "Co je nového"]));
   });
 
   it("keeps the further Co je nového version when settings are merged", () => {

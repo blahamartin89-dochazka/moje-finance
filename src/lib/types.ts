@@ -98,6 +98,8 @@ export type Settings = {
   updated_at: string;
   /** Last closed Co je nového version, such as muj-zivot-v21. */
   changelog_seen?: string | null;
+  /** Shared-expense calculator: partner income, custom items, which bills are shared. */
+  shared_split?: unknown;
 };
 
 export type IncomeRow = {

@@ -3,6 +3,7 @@ import { DEFAULT_CATEGORIES } from "./categories";
 import { getSupabase } from "./supabase";
 import { pragueMonthKey } from "./format";
 import { highestSeen } from "./news";
+import { normalizeSharedSplit } from "./shared-split";
 
 export type SyncResult =
   | { status: "ok"; state: AppState }
@@ -109,6 +110,7 @@ export function mergeSettings(local: Settings, remote: Settings | null): Setting
     reserve_current: asNumber(newer.reserve_current),
     categories: mergeCategoryLists(newer.categories ?? [], older.categories ?? []),
     changelog_seen: highestSeen(local.changelog_seen, remote.changelog_seen),
+    shared_split: newer.shared_split ?? older.shared_split,
   };
 }
 
@@ -126,6 +128,7 @@ function settingsFromRow(row: Record<string, unknown> | null, fallback: Settings
         : fallback.categories,
     updated_at: typeof row.updated_at === "string" ? row.updated_at : fallback.updated_at,
     changelog_seen: typeof row.changelog_seen === "string" ? row.changelog_seen : null,
+    shared_split: row.shared_split == null ? undefined : normalizeSharedSplit(row.shared_split),
   };
 }
 
@@ -213,11 +216,22 @@ export async function pushState(state: AppState): Promise<SyncResult> {
       );
       if (upsert.error) return { status: "offline", message: upsert.error.message };
     }
-    const settings = await supabase.from("finance_settings").upsert({
+    const settingsPayload = {
       user_id: userId,
       ...state.settings,
-    });
-    if (settings.error) return { status: "offline", message: settings.error.message };
+      shared_split: state.settings.shared_split ?? {},
+    };
+    const settings = await supabase.from("finance_settings").upsert(settingsPayload);
+    if (settings.error) {
+      if (/shared_split/i.test(settings.error.message)) {
+        const withoutSplit = { ...settingsPayload };
+        delete (withoutSplit as { shared_split?: unknown }).shared_split;
+        const retry = await supabase.from("finance_settings").upsert(withoutSplit);
+        if (retry.error) return { status: "offline", message: retry.error.message };
+      } else {
+        return { status: "offline", message: settings.error.message };
+      }
+    }
     if (state.incomes.length) {
       const incomes = await supabase.from("finance_month_incomes").upsert(
         state.incomes.map((row) => ({ ...row, user_id: userId })),
