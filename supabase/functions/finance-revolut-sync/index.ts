@@ -8,6 +8,7 @@ import {
   type EbTransaction,
   type ExistingTx,
 } from "./logic.ts";
+import { collectBalances } from "./balances.ts";
 
 const ENABLE_BANKING_APP_ID = "4e786446-1359-4c1f-a007-044d4dc37792";
 const ENABLE_BANKING_BASE = "https://api.enablebanking.com";
@@ -99,6 +100,12 @@ Deno.serve(async (req: Request) => {
   const psuIp = extractClientIp(req);
   if (psuIp) psuHeaders["Psu-Ip-Address"] = psuIp;
 
+  // Fetch balances alongside transactions, with the same PSU headers.
+  const balancePromise = collectBalances(ebJwt, psuHeaders).catch(() => ({
+    rows: [] as import("./balances.ts").BalanceRow[],
+    error: "Zůstatky Revolutu se nepodařilo aktualizovat. Zkus to prosím později." as string | null,
+  }));
+
   // Fetch all 6 Revolut accounts in parallel
   const rawByUid: Record<string, EbTransaction[]> = {};
   try {
@@ -158,9 +165,38 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  const saveBalances = async () => {
+    const result = await balancePromise;
+    const balances = [];
+    let balance_error = result.error;
+    for (const row of result.rows) {
+      if (!body.dry_run) {
+        try {
+          const ins = await supabase.from("finance_account_balances").insert(row);
+          if (ins.error) {
+            balance_error = "Zůstatky Revolutu se nepodařilo uložit.";
+            continue;
+          }
+        } catch {
+          balance_error = "Zůstatky Revolutu se nepodařilo uložit.";
+          continue;
+        }
+      }
+      balances.push({
+        account: row.account,
+        balance_czk: row.balance_czk,
+        taken_at: row.taken_at,
+        external_id: row.external_id,
+        note: row.note,
+      });
+    }
+    return { balances, ...(balance_error ? { balance_error } : {}) };
+  };
+
   const plan = planRevolutSync(rawByUid, existing, since, ALLOWED_USER_ID);
   if (body.dry_run) {
     return json({
+      ...(await saveBalances()),
       inserted: 0,
       would_insert: plan.inserts.length,
       items: plan.items,
@@ -194,6 +230,7 @@ Deno.serve(async (req: Request) => {
   }
 
   return json({
+    ...(await saveBalances()),
     inserted: insertedItems.length,
     items: insertedItems,
     review: plan.review,
