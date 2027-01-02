@@ -37,6 +37,7 @@ export async function syncRevolutFromEdge(): Promise<RevolutSyncResult> {
       inserted?: number;
       review?: unknown[];
       error?: string;
+      balance_error?: string;
     };
     if (response.status === 401 || response.status === 403) {
       return { status: "denied" };
@@ -46,6 +47,9 @@ export async function syncRevolutFromEdge(): Promise<RevolutSyncResult> {
         status: "error",
         message: body.error || "Nepodařilo se stáhnout platby z Revolutu.",
       };
+    }
+    if (body.balance_error) {
+      return { status: "error", message: body.balance_error };
     }
     return {
       status: "ok",

@@ -1,8 +1,9 @@
 import type { NewsItem } from "./news";
 
-export const APP_VERSION = "muj-zivot-v48";
+export const APP_VERSION = "muj-zivot-v49";
 
 export const CHANGELOG: NewsItem[] = [
+  { version: 49, text: "Kolik mám ukazuje automatický zůstatek z Revolutu a nepočítá podruhé platby z téhož dne." },
   { version: 48, text: "Při přiřazení platby si nastavíš pořadí dlaždic kategorií přetažením." },
   { version: 48, text: "Podkategorie jdou seřadit stejně, každá skupina zvlášť. Nová kategorie jde na konec." },
   { version: 47, text: "Tlačítko Aktualizovat na Přehledu i na Platbách hned stáhne nové platby z Revolutu." },

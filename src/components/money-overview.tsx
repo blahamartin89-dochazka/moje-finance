@@ -40,7 +40,7 @@ import {
   type UpcomingItem,
 } from "@/lib/wealth";
 
-const BALANCE_COLUMNS = "account,balance_czk,taken_at,created_at";
+const BALANCE_COLUMNS = "account,balance_czk,taken_at,created_at,source";
 
 export type MoneyPicture = {
   bankCash: number | null;
@@ -658,6 +658,7 @@ function useAccountBalances(enabled: boolean, reloadKey = 0) {
         balance_czk: Number(row.balance_czk),
         taken_at: String(row.taken_at),
         created_at: String(row.created_at),
+        source: row.source ? String(row.source) : null,
       })),
     );
   }, []);
