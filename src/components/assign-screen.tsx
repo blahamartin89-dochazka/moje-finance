@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { CategoryMark } from "./category-mark";
+import { CategoryOrderBar, CategoryTileGrid, SubcategoryTileGrid } from "./category-tile-grid";
 import { NewCategorySheet } from "./new-category-sheet";
 import { asksForSubcategory, assignChoices, childCategories } from "@/lib/categories";
 import { SampleBadge } from "./overview-screen";
@@ -20,6 +20,7 @@ export function AssignScreen({
   onEdit,
   onUndo,
   onCreate,
+  onReorder,
   onDone,
 }: {
   state: AppState;
@@ -30,11 +31,13 @@ export function AssignScreen({
   onEdit: (id: string) => void;
   onUndo: (id: string) => void;
   onCreate: (category: Category, child: Category | undefined, paymentId: string | null) => void;
+  onReorder: (orderedIds: string[]) => void;
   onDone?: () => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
   const [parentPick, setParentPick] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState(false);
   const waiting = unassignedPayments(state.transactions);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [undos, setUndos] = useState<string[]>([]);
@@ -52,6 +55,7 @@ export function AssignScreen({
     setMode("queue");
     setStep(1);
     setParentPick(null);
+    setOrdering(false);
   }, [current?.id]);
 
   function beginSplit() {
@@ -59,12 +63,14 @@ export function AssignScreen({
     setPartText("");
     setFirstCat(null);
     setStep(1);
+    setOrdering(false);
     setMode("split");
   }
 
   function beginAdd() {
     setCash(0);
     setCashText("");
+    setOrdering(false);
     setMode("add");
   }
 
@@ -101,6 +107,9 @@ export function AssignScreen({
           categories={assignChoices(state.settings.categories, "out")}
           text={cashText}
           amount={cash}
+          ordering={ordering}
+          onOrdering={setOrdering}
+          onReorder={onReorder}
           onText={(value) => {
             setCashText(value);
             const parsed = parseMoney(value);
@@ -112,7 +121,10 @@ export function AssignScreen({
               setMode("queue");
             }
           }}
-          onBack={() => setMode("queue")}
+          onBack={() => {
+            setOrdering(false);
+            setMode("queue");
+          }}
         />
       )}
 
@@ -123,6 +135,9 @@ export function AssignScreen({
           step={step}
           part={part}
           partText={partText}
+          ordering={ordering}
+          onOrdering={setOrdering}
+          onReorder={onReorder}
           onText={(value) => {
             setPartText(value);
             const parsed = parseMoney(value);
@@ -138,7 +153,11 @@ export function AssignScreen({
             }
             if (firstCat) onSplit(current.id, part, firstCat, categoryId);
           }}
-          onBack={() => (step === 2 ? setStep(1) : setMode("queue"))}
+          onBack={() => {
+            setOrdering(false);
+            if (step === 2) setStep(1);
+            else setMode("queue");
+          }}
         />
       )}
 
@@ -149,7 +168,13 @@ export function AssignScreen({
             <SubcategoryStep
               parent={state.settings.categories.find((item) => item.id === parentPick)!}
               items={childCategories(state.settings.categories, parentPick)}
-              onBack={() => setParentPick(null)}
+              ordering={ordering}
+              onOrdering={setOrdering}
+              onReorder={onReorder}
+              onBack={() => {
+                setOrdering(false);
+                setParentPick(null);
+              }}
               onPick={(categoryId) => {
                 setUndos((items) => [...items, current.id]);
                 onAssign(current.id, categoryId);
@@ -163,8 +188,16 @@ export function AssignScreen({
           ) : (
             <>
           <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
-          <CategoryGrid
+          <CategoryOrderBar
+            editing={ordering}
+            canEdit={assignChoices(state.settings.categories, current.direction).length > 1}
+            onEdit={() => setOrdering(true)}
+            onDone={() => setOrdering(false)}
+          />
+          <CategoryTileGrid
             categories={assignChoices(state.settings.categories, current.direction)}
+            editing={ordering}
+            onReorder={onReorder}
             onPick={(categoryId) => {
               if (asksForSubcategory(state.settings.categories, categoryId)) {
                 setParentPick(categoryId);
@@ -173,10 +206,15 @@ export function AssignScreen({
               setUndos((items) => [...items, current.id]);
               onAssign(current.id, categoryId);
             }}
-            onNew={() => {
-              setCreatingFor(current.id);
-              setCreating(true);
-            }}
+            footer={
+              <button type="button" onClick={() => {
+                setCreatingFor(current.id);
+                setCreating(true);
+              }} className="press surface flex min-h-[118px] flex-col items-center justify-center gap-2 px-3 py-4">
+                <span className="text-[28px] leading-none font-semibold text-[#007AFF]">+</span>
+                <span className="text-center text-[15px] font-semibold text-[#007AFF]">Nová kategorie</span>
+              </button>
+            }
           />
             </>
           )}
@@ -255,12 +293,18 @@ function PaymentHero({ payment, now, categories }: { payment: Transaction; now: 
 function SubcategoryStep({
   parent,
   items,
+  ordering,
+  onOrdering,
+  onReorder,
   onBack,
   onPick,
   onNew,
 }: {
   parent: Category;
   items: Category[];
+  ordering: boolean;
+  onOrdering: (value: boolean) => void;
+  onReorder: (orderedIds: string[]) => void;
   onBack: () => void;
   onPick: (id: string) => void;
   onNew: () => void;
@@ -271,55 +315,35 @@ function SubcategoryStep({
         Zpět
       </button>
       <p className="mt-2 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Podkategorie · {parent.label}</p>
-      <div className="grid grid-cols-2 gap-3">
-        {items.map((category) => (
-          <button key={category.id} type="button" onClick={() => onPick(category.id)} className="press surface flex min-h-[88px] flex-col items-center justify-center px-3 py-3">
-            <span className="text-center text-[16px] font-semibold">{category.label}</span>
-          </button>
-        ))}
-        <button type="button" onClick={() => onPick(parent.id)} className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold">
-          Jen tuto kategorii
-        </button>
-        <button type="button" onClick={onNew} className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold text-[#007AFF]">
-          + Nová podkategorie
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function CategoryGrid({
-  categories,
-  onPick,
-  onNew,
-  disabled,
-}: {
-  categories: Category[];
-  onPick: (id: string) => void;
-  onNew?: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      {categories.map((category) => (
-        <button
-          key={category.id}
-          type="button"
-          data-category={category.id}
-          disabled={disabled}
-          onClick={() => onPick(category.id)}
-          className="press surface flex min-h-[118px] flex-col items-center justify-center gap-2.5 px-3 py-4 disabled:opacity-40"
-        >
-          <CategoryMark category={category} size={48} />
-          <span className="text-center text-[15px] leading-tight font-semibold text-[#1c1c1e]">{category.label}</span>
-        </button>
-      ))}
-      {onNew && (
-        <button type="button" onClick={onNew} className="press surface flex min-h-[118px] flex-col items-center justify-center gap-2 px-3 py-4">
-          <span className="text-[28px] leading-none font-semibold text-[#007AFF]">+</span>
-          <span className="text-center text-[15px] font-semibold text-[#007AFF]">Nová kategorie</span>
-        </button>
-      )}
+      <CategoryOrderBar editing={ordering} canEdit={items.length > 1} onEdit={() => onOrdering(true)} onDone={() => onOrdering(false)} />
+      <SubcategoryTileGrid
+        categories={items}
+        editing={ordering}
+        onReorder={onReorder}
+        onPick={onPick}
+        extras={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                if (!ordering) onPick(parent.id);
+              }}
+              className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold"
+            >
+              Jen tuto kategorii
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!ordering) onNew();
+              }}
+              className="press surface flex min-h-[88px] items-center justify-center px-3 text-center text-[16px] font-semibold text-[#007AFF]"
+            >
+              + Nová podkategorie
+            </button>
+          </>
+        }
+      />
     </div>
   );
 }
@@ -328,6 +352,9 @@ function AddCash({
   categories,
   text,
   amount,
+  ordering,
+  onOrdering,
+  onReorder,
   onText,
   onPick,
   onBack,
@@ -335,6 +362,9 @@ function AddCash({
   categories: Category[];
   text: string;
   amount: number;
+  ordering: boolean;
+  onOrdering: (value: boolean) => void;
+  onReorder: (orderedIds: string[]) => void;
   onText: (value: string) => void;
   onPick: (id: string) => void;
   onBack: () => void;
@@ -357,7 +387,8 @@ function AddCash({
         <p className="mt-2 text-[15px] text-[#8e8e93]">Kč</p>
       </section>
       <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">Kam to patří?</p>
-      <CategoryGrid categories={categories} disabled={!(amount > 0)} onPick={onPick} />
+      <CategoryOrderBar editing={ordering} canEdit={categories.length > 1} onEdit={() => onOrdering(true)} onDone={() => onOrdering(false)} />
+      <CategoryTileGrid categories={categories} disabled={!(amount > 0)} editing={ordering} onReorder={onReorder} onPick={onPick} />
       {!(amount > 0) && <p className="mt-3 text-center text-[13px] text-[#8e8e93]">Nejdřív napiš částku.</p>}
     </div>
   );
@@ -369,6 +400,9 @@ function SplitPayment({
   step,
   part,
   partText,
+  ordering,
+  onOrdering,
+  onReorder,
   onText,
   onPick,
   onBack,
@@ -378,6 +412,9 @@ function SplitPayment({
   step: 1 | 2;
   part: number;
   partText: string;
+  ordering: boolean;
+  onOrdering: (value: boolean) => void;
+  onReorder: (orderedIds: string[]) => void;
   onText: (value: string) => void;
   onPick: (id: string) => void;
   onBack: () => void;
@@ -411,7 +448,8 @@ function SplitPayment({
       <p className="mt-5 mb-3 text-center text-[17px] font-medium text-[#6d6d72]">
         {step === 1 ? "Kam patří první část?" : "Kam patří zbytek?"}
       </p>
-      <CategoryGrid categories={categories} disabled={!valid} onPick={onPick} />
+      <CategoryOrderBar editing={ordering} canEdit={categories.length > 1} onEdit={() => onOrdering(true)} onDone={() => onOrdering(false)} />
+      <CategoryTileGrid categories={categories} disabled={!valid} editing={ordering} onReorder={onReorder} onPick={onPick} />
     </div>
   );
 }

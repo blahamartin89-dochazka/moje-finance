@@ -1,4 +1,4 @@
-import { reparentSubcategory } from "./categories";
+import { applyCategoryOrder, reparentSubcategory } from "./categories";
 import { applyImport, parsedToTransaction } from "./import-transaction";
 import { parseCsobEmail } from "./csob/parse";
 import { pragueMonthKey } from "./format";
@@ -224,6 +224,12 @@ export function setCategoryHidden(state: AppState, id: string, hidden: boolean, 
     { categories: state.settings.categories.map((item) => (item.id === id ? { ...item, hidden } : item)) },
     now,
   );
+}
+
+/** Saves the manual tile order for the listed category ids. */
+export function reorderCategories(state: AppState, orderedIds: string[], now = new Date()): AppState {
+  if (orderedIds.length < 2) return state;
+  return updateSettings(state, { categories: applyCategoryOrder(state.settings.categories, orderedIds) }, now);
 }
 
 /** Same settings sync as a rename: only the subcategory row changes, payments keep their category id. */

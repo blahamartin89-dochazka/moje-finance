@@ -60,6 +60,8 @@ export type Category = {
   color: string;
   hidden?: boolean;
   parent_id?: string | null;
+  /** Manual tile order among siblings. Missing values stay after saved ones. */
+  sort?: number;
 };
 
 export type Transaction = {
