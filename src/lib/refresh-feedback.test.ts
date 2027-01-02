@@ -60,4 +60,24 @@ describe("refresh feedback", () => {
     expect(statusFromQueryError({ status: 401, message: "JWT expired" })).toBe("denied");
     expect(statusFromQueryError({ message: "Failed to fetch" })).toBe("offline");
   });
+
+  it("shows Revolut sync counts and errors in Czech", () => {
+    const at = new Date("2026-12-24T14:24:00Z");
+    expect(paymentsRefreshNote({ status: "ok", added: 3, revolutAdded: 3 }, at)).toEqual({
+      tone: "ok",
+      text: "Aktualizováno 15:24 · přibyly 3 platby z Revolutu",
+    });
+    expect(
+      paymentsRefreshNote({ status: "ok", added: 0, revolutAdded: 0, revolutError: "Napojení na Revolut vypršelo." }, at),
+    ).toEqual({
+      tone: "error",
+      text: "Aktualizováno 15:24 · Revolut: Napojení na Revolut vypršelo.",
+    });
+    expect(overviewRefreshNote("ok", at, { added: 0, revolutAdded: 0 }).text).toBe(
+      "Aktualizováno 15:24 · nic nového",
+    );
+    expect(overviewRefreshNote("ok", at, { added: 2, revolutAdded: 2 }).text).toBe(
+      "Aktualizováno 15:24 · přibyly 2 platby z Revolutu",
+    );
+  });
 });

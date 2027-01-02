@@ -52,6 +52,7 @@ import { AUTO_RELOAD_LIMIT, decideUpdate, decideWorkerReload, RELOAD_ATTEMPTS, R
 import { ensureAppConfig, getSupabase, hasSupabaseConfig } from "@/lib/supabase";
 import { countNewPayments, type PaymentsRefreshResult } from "@/lib/refresh-feedback";
 import { pushState, syncWithSupabase } from "@/lib/sync";
+import { syncRevolutFromEdge } from "@/lib/revolut-sync";
 import type { AppState } from "@/lib/types";
 
 type Tab = "prehled" | "platby" | "kategorie" | "investice" | "vice";
@@ -475,18 +476,26 @@ export function FinanceApp() {
                 setTab("vice");
                 setMorePage("spolecne");
               }}
-              onRefreshData={async () => {
+              onRefreshData={async (): Promise<PaymentsRefreshResult> => {
                 const current = stateRef.current;
-                if (!current || !accountEmail) return "skipped";
+                if (!current || !accountEmail) return { status: "skipped", added: 0 };
+                const before = current.transactions.map((row) => row.id);
+                const rev = await trackSync(syncRevolutFromEdge());
+                if (rev.status === "denied") return { status: "denied", added: 0 };
                 const result = await trackSync(syncWithSupabase(current));
                 if (result.status === "ok") {
                   setState(result.state);
                   setBanner(null);
-                  return "ok";
+                  return {
+                    status: "ok",
+                    added: countNewPayments(before, result.state.transactions),
+                    revolutAdded: rev.status === "ok" ? rev.inserted : 0,
+                    revolutError: rev.status === "error" ? rev.message : null,
+                  };
                 }
-                if (result.status === "offline") return "offline";
-                if (result.status === "denied") return "denied";
-                return "skipped";
+                if (result.status === "offline") return { status: "offline", added: 0 };
+                if (result.status === "denied") return { status: "denied", added: 0 };
+                return { status: "skipped", added: 0 };
               }}
             />
           )}
@@ -501,11 +510,18 @@ export function FinanceApp() {
                 const current = stateRef.current;
                 if (!current || !accountEmail) return { status: "skipped", added: 0 };
                 const before = current.transactions.map((row) => row.id);
+                const rev = await trackSync(syncRevolutFromEdge());
+                if (rev.status === "denied") return { status: "denied", added: 0 };
                 const result = await trackSync(syncWithSupabase(current));
                 if (result.status === "ok") {
                   setState(result.state);
                   setBanner(null);
-                  return { status: "ok", added: countNewPayments(before, result.state.transactions) };
+                  return {
+                    status: "ok",
+                    added: countNewPayments(before, result.state.transactions),
+                    revolutAdded: rev.status === "ok" ? rev.inserted : 0,
+                    revolutError: rev.status === "error" ? rev.message : null,
+                  };
                 }
                 if (result.status === "offline") return { status: "offline", added: 0 };
                 if (result.status === "denied") return { status: "denied", added: 0 };
