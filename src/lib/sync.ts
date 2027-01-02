@@ -89,11 +89,31 @@ export function mergeCategoryLists(primary: Settings["categories"], secondary: S
     map.set(
       item.id,
       previous
-        ? { ...previous, ...item, hidden: item.hidden ?? previous.hidden, parent_id: item.parent_id ?? previous.parent_id }
+        ? {
+            ...previous,
+            ...item,
+            hidden: item.hidden ?? previous.hidden,
+            parent_id: item.parent_id ?? previous.parent_id,
+            sort: item.sort ?? previous.sort,
+          }
         : item,
     );
   }
-  return [...map.values()];
+  const seen = new Set<string>();
+  const merged: Settings["categories"] = [];
+  for (const item of primary) {
+    const next = map.get(item.id);
+    if (!next || seen.has(item.id)) continue;
+    merged.push(next);
+    seen.add(item.id);
+  }
+  for (const item of secondary) {
+    const next = map.get(item.id);
+    if (!next || seen.has(item.id)) continue;
+    merged.push(next);
+    seen.add(item.id);
+  }
+  return merged;
 }
 
 export function mergeSettings(local: Settings, remote: Settings | null): Settings {

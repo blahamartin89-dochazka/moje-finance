@@ -30,6 +30,7 @@ import {
   importEmail,
   restoreDemo,
   restoreTransactions,
+  reorderCategories,
   setCategoryHidden,
   setIncome,
   splitPayment,
@@ -818,6 +819,7 @@ export function FinanceApp() {
                 commit(next);
                 if (paymentId) noteParentAssignment(next, [paymentId], child?.id ?? category.id);
               }}
+              onReorder={(orderedIds) => commit(reorderCategories(state, orderedIds, now))}
             />
           </div>
         )}
@@ -832,6 +834,7 @@ export function FinanceApp() {
             noteParentAssignment(next, [paymentId], child?.id ?? category.id);
           }}
           onAddCategories={(created) => commit(addCategories(state, created, now))}
+          onReorder={(orderedIds) => commit(reorderCategories(state, orderedIds, now))}
           onSplit={(id, secondAmount, category, note) => {
             commit(splitPayment(state, id, secondAmount, category, note, now));
           }}

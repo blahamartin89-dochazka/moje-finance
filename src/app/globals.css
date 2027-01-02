@@ -123,6 +123,19 @@ textarea {
     0 8px 24px rgba(16, 24, 40, 0.05);
 }
 
+.tile-edit {
+  touch-action: none;
+  outline: 2px dashed #c7c7cc;
+  outline-offset: -2px;
+}
+
+.tile-dragging {
+  z-index: 2;
+  opacity: 0.92;
+  transform: scale(1.04);
+  outline-color: #007aff;
+}
+
 .press {
   transition: transform 0.12s ease;
 }

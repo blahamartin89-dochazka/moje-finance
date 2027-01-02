@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CategoryMark } from "./category-mark";
+import { CategoryOrderBar, CategoryTileGrid, SubcategoryTileGrid } from "./category-tile-grid";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent } from "./ui/sheet";
@@ -31,6 +31,7 @@ export function PaymentSheet({
   onCreate,
   onAddCategories,
   onSplit,
+  onReorder,
 }: {
   payment: Transaction | null;
   categories: Category[];
@@ -40,6 +41,7 @@ export function PaymentSheet({
   onCreate: (category: Category, child: Category | undefined, paymentId: string) => void;
   onAddCategories: (categories: Category[]) => void;
   onSplit: (id: string, secondAmount: number, category: string, note: string | null) => void;
+  onReorder: (orderedIds: string[]) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [parentPick, setParentPick] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export function PaymentSheet({
   const [secondNote, setSecondNote] = useState("");
   const [secondCategory, setSecondCategory] = useState<string | null>(null);
   const [splitParentPick, setSplitParentPick] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState(false);
 
   useEffect(() => {
     if (!payment) return;
@@ -71,6 +74,7 @@ export function PaymentSheet({
     setSecondNote(payment.note ?? "");
     setSecondCategory(null);
     setSplitParentPick(null);
+    setOrdering(false);
     // Only when another payment opens. A later edit of the same payment must not wipe the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payment?.id]);
@@ -200,46 +204,59 @@ export function PaymentSheet({
                 <p className="mb-2 text-[16px] font-bold tracking-tight text-[#1c1c1e]">
                   {splitCategoryHeading(secondAmount, payment.currency)}
                 </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {childCategories(categories, splitParentPick).map((category) => (
-                    <button key={category.id} type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${secondCategory === category.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setSecondCategory(category.id); setError(""); }}>
-                      {category.label}
-                    </button>
-                  ))}
-                  <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${secondCategory === splitParentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setSecondCategory(splitParentPick); setError(""); }}>
-                    Jen tuto kategorii
-                  </button>
-                  <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
-                    + Nová podkategorie
-                  </button>
-                </div>
+                <CategoryOrderBar
+                  editing={ordering}
+                  canEdit={childCategories(categories, splitParentPick).length > 1}
+                  onEdit={() => setOrdering(true)}
+                  onDone={() => setOrdering(false)}
+                />
+                <SubcategoryTileGrid
+                  categories={childCategories(categories, splitParentPick)}
+                  editing={ordering}
+                  selectedId={secondCategory}
+                  onReorder={onReorder}
+                  onPick={(categoryId) => {
+                    setSecondCategory(categoryId);
+                    setError("");
+                  }}
+                  extras={
+                    <>
+                      <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${secondCategory === splitParentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (ordering) return; setSecondCategory(splitParentPick); setError(""); }}>
+                        Jen tuto kategorii
+                      </button>
+                      <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => { if (!ordering) setCreating(true); }}>
+                        + Nová podkategorie
+                      </button>
+                    </>
+                  }
+                />
               </div>
             ) : (
               <div>
                 <p className="mb-2 text-[16px] font-bold tracking-tight text-[#1c1c1e]">
                   {splitCategoryHeading(secondAmount, payment.currency)}
                 </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {assignChoices(categories, payment.direction).map((category) => {
-                    const mark = paymentSheetMark(categories, secondCategory);
-                    const active = category.id === mark.parentId;
-                    return (
-                      <button
-                        key={category.id}
-                        type="button"
-                        onClick={() => pickSplitCategory(category.id)}
-                        className={`press flex min-h-11 flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
-                      >
-                        <CategoryMark category={category} size={32} />
-                        <span className="text-[12px] font-semibold text-[#1c1c1e]">{category.label}</span>
-                        {active && mark.caption ? <span className="text-center text-[11px] font-medium text-[#3a3a3c]">{mark.caption}</span> : null}
-                      </button>
-                    );
-                  })}
-                  <button type="button" onClick={() => setCreating(true)} className="press flex min-h-11 flex-col items-center justify-center rounded-2xl bg-[#f6f6f8] px-2 py-2 text-[13px] font-semibold text-[#007AFF]">
-                    + Nová kategorie
-                  </button>
-                </div>
+                <CategoryOrderBar
+                  editing={ordering}
+                  canEdit={assignChoices(categories, payment.direction).length > 1}
+                  onEdit={() => setOrdering(true)}
+                  onDone={() => setOrdering(false)}
+                />
+                <CategoryTileGrid
+                  categories={assignChoices(categories, payment.direction)}
+                  columns={3}
+                  size="compact"
+                  editing={ordering}
+                  selectedId={paymentSheetMark(categories, secondCategory).parentId}
+                  caption={paymentSheetMark(categories, secondCategory).caption}
+                  onReorder={onReorder}
+                  onPick={pickSplitCategory}
+                  footer={
+                    <button type="button" onClick={() => { if (!ordering) setCreating(true); }} className="press flex min-h-11 flex-col items-center justify-center rounded-2xl bg-[#f6f6f8] px-2 py-2 text-[13px] font-semibold text-[#007AFF]">
+                      + Nová kategorie
+                    </button>
+                  }
+                />
               </div>
             )}
             {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}
@@ -272,47 +289,62 @@ export function PaymentSheet({
                 <button type="button" className="press mb-2 flex min-h-11 w-full items-center rounded-2xl bg-[#e8f1ff] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setParentPick(null)}>
                   ← Všechny kategorie
                 </button>
-                <div className="grid grid-cols-2 gap-2">
-                  {childCategories(categories, parentPick).map((category) => (
-                    <button key={category.id} type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === category.id || pendingId === category.id ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setPendingId(category.id); if (save(category.id)) onClose(); }}>
-                      {category.label}
-                    </button>
-                  ))}
-                  <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === parentPick || pendingId === parentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { setPendingId(parentPick); if (save(parentPick)) onClose(); }}>
-                    Jen tuto kategorii
-                  </button>
-                  <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => setCreating(true)}>
-                    + Nová podkategorie
-                  </button>
-                </div>
+                <CategoryOrderBar
+                  editing={ordering}
+                  canEdit={childCategories(categories, parentPick).length > 1}
+                  onEdit={() => setOrdering(true)}
+                  onDone={() => setOrdering(false)}
+                />
+                <SubcategoryTileGrid
+                  categories={childCategories(categories, parentPick)}
+                  editing={ordering}
+                  selectedId={pendingId ?? payment.category}
+                  onReorder={onReorder}
+                  onPick={(categoryId) => {
+                    setPendingId(categoryId);
+                    if (save(categoryId)) onClose();
+                  }}
+                  extras={
+                    <>
+                      <button type="button" className={`press min-h-11 rounded-2xl px-3 text-[15px] font-semibold ${payment.category === parentPick || pendingId === parentPick ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`} onClick={() => { if (ordering) return; setPendingId(parentPick); if (save(parentPick)) onClose(); }}>
+                        Jen tuto kategorii
+                      </button>
+                      <button type="button" className="press min-h-11 rounded-2xl bg-[#f6f6f8] px-3 text-[15px] font-semibold text-[#007AFF]" onClick={() => { if (!ordering) setCreating(true); }}>
+                        + Nová podkategorie
+                      </button>
+                    </>
+                  }
+                />
               </div>
             ) : (
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              {assignChoices(categories, payment.direction).map((category) => {
-                const mark = paymentSheetMark(categories, payment.category);
-                const active = category.id === mark.parentId;
-                return (
-                  <button
-                    key={category.id}
-                    type="button"
-                    onClick={() => {
-                      if (!categoryTapSaves(asksForSubcategory(categories, category.id))) {
-                        setParentPick(category.id);
-                        return;
-                      }
-                      if (save(category.id)) onClose();
-                    }}
-                    className={`press flex min-h-11 flex-col items-center gap-1 rounded-2xl px-2 py-2 ${active ? "bg-[#e8f1ff] ring-2 ring-[#007AFF]" : "bg-[#f6f6f8]"}`}
-                  >
-                    <CategoryMark category={category} size={32} />
-                    <span className="text-[12px] font-semibold text-[#1c1c1e]">{category.label}</span>
-                    {active && mark.caption ? <span className="text-center text-[11px] font-medium text-[#3a3a3c]">{mark.caption}</span> : null}
+            <div className="pt-1">
+              <CategoryOrderBar
+                editing={ordering}
+                canEdit={assignChoices(categories, payment.direction).length > 1}
+                onEdit={() => setOrdering(true)}
+                onDone={() => setOrdering(false)}
+              />
+              <CategoryTileGrid
+                categories={assignChoices(categories, payment.direction)}
+                columns={3}
+                size="compact"
+                editing={ordering}
+                selectedId={paymentSheetMark(categories, payment.category).parentId}
+                caption={paymentSheetMark(categories, payment.category).caption}
+                onReorder={onReorder}
+                onPick={(categoryId) => {
+                  if (!categoryTapSaves(asksForSubcategory(categories, categoryId))) {
+                    setParentPick(categoryId);
+                    return;
+                  }
+                  if (save(categoryId)) onClose();
+                }}
+                footer={
+                  <button type="button" onClick={() => { if (!ordering) setCreating(true); }} className="press flex min-h-11 flex-col items-center justify-center rounded-2xl bg-[#f6f6f8] px-2 py-2 text-[13px] font-semibold text-[#007AFF]">
+                    + Nová kategorie
                   </button>
-                );
-              })}
-              <button type="button" onClick={() => setCreating(true)} className="press flex min-h-11 flex-col items-center justify-center rounded-2xl bg-[#f6f6f8] px-2 py-2 text-[13px] font-semibold text-[#007AFF]">
-                + Nová kategorie
-              </button>
+                }
+              />
             </div>
             )}
             {error && <p className="text-[14px] text-[#ff3b30]">{error}</p>}

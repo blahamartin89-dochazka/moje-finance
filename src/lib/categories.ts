@@ -159,12 +159,52 @@ export const CATEGORY_COLORS = [
 
 export const CATEGORY_ICONS: CategoryIcon[] = ICON_GROUPS.flatMap((group) => group.icons.map((item) => item.id));
 
-export function offeredCategories(categories: Category[], direction?: "in" | "out"): Category[] {
-  return categories.filter((item) => {
-    if (item.hidden || item.parent_id) return false;
-    if (direction === "out" && item.id === INCOME_CATEGORY_ID) return false;
-    return true;
+function savedSort(category: Category): number | null {
+  return typeof category.sort === "number" && Number.isFinite(category.sort) ? category.sort : null;
+}
+
+/** Saved positions first, then categories that never got a place, in their current array order. */
+export function sortCategoryGroup(items: Category[]): Category[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => {
+      const leftSort = savedSort(left.item);
+      const rightSort = savedSort(right.item);
+      if (leftSort != null && rightSort != null && leftSort !== rightSort) return leftSort - rightSort;
+      if (leftSort != null && rightSort == null) return -1;
+      if (leftSort == null && rightSort != null) return 1;
+      return left.index - right.index;
+    })
+    .map(({ item }) => item);
+}
+
+export function moveCategoryId(ids: string[], from: number, to: number): string[] {
+  if (from === to || from < 0 || to < 0 || from >= ids.length || to >= ids.length) return ids;
+  const next = [...ids];
+  const [moved] = next.splice(from, 1);
+  if (!moved) return ids;
+  next.splice(to, 0, moved);
+  return next;
+}
+
+/** Writes 0..n-1 onto the listed ids. Other categories keep their place. */
+export function applyCategoryOrder(categories: Category[], orderedIds: string[]): Category[] {
+  const rank = new Map(orderedIds.map((id, index) => [id, index]));
+  if (rank.size === 0) return categories;
+  return categories.map((item) => {
+    const sort = rank.get(item.id);
+    return sort == null ? item : { ...item, sort };
   });
+}
+
+export function offeredCategories(categories: Category[], direction?: "in" | "out"): Category[] {
+  return sortCategoryGroup(
+    categories.filter((item) => {
+      if (item.hidden || item.parent_id) return false;
+      if (direction === "out" && item.id === INCOME_CATEGORY_ID) return false;
+      return true;
+    }),
+  );
 }
 
 /** Incoming assignment lists Příjmy and its subcategories first. Outgoing never offers them. */
@@ -177,7 +217,7 @@ export function assignChoices(categories: Category[], direction: "in" | "out"): 
 }
 
 export function childCategories(categories: Category[], parentId: string): Category[] {
-  return categories.filter((item) => !item.hidden && item.parent_id === parentId);
+  return sortCategoryGroup(categories.filter((item) => !item.hidden && item.parent_id === parentId));
 }
 
 /** Second assign step only when this category already has a visible child. Převod never asks. */
@@ -253,11 +293,13 @@ export function reparentSubcategory(categories: Category[], subcategoryId: strin
   const takeLook = inheritedLook(child, oldParent);
   return categories.map((item) => {
     if (item.id !== child.id) return item;
-    return {
+    const moved = {
       ...item,
       parent_id: nextParent.id,
       ...(takeLook ? { icon: nextParent.icon, color: nextParent.color, tint: nextParent.tint } : {}),
     };
+    delete moved.sort;
+    return moved;
   });
 }
 
