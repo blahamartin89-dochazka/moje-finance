@@ -1,4 +1,4 @@
-import { pad2, pragueParts } from "./format";
+import { pad2, pragueParts, pragueYmd } from "./format";
 
 /** Current accounts only. The ČSOB credit card (283445201) is not one of these and is not cash. */
 export const ACCOUNT_IDS = ["csob", "airbank", "revolut"] as const;
@@ -20,9 +20,12 @@ export type AccountBalance = {
   balance_czk: number;
   taken_at: string;
   created_at: string;
+  source?: string | null;
 };
 
 export type RevolutMove = {
+  source?: string | null;
+  external_id?: string | null;
   booked_at: string;
   amount: number;
   currency?: string | null;
@@ -64,7 +67,7 @@ export function revolutSignedCzk(tx: Pick<RevolutMove, "account" | "merchant" | 
 }
 
 export function adjustedRevolutBalance(
-  baseline: Pick<AccountBalance, "balance_czk" | "taken_at"> | null,
+  baseline: Pick<AccountBalance, "balance_czk" | "taken_at" | "source"> | null,
   transactions: RevolutMove[],
   quote: (tx: RevolutMove) => RevolutQuote,
   joint = false,
@@ -75,7 +78,13 @@ export function adjustedRevolutBalance(
   let pending = false;
   for (const tx of transactions) {
     if (tx.duplicate_of) continue;
-    if (!(new Date(tx.booked_at).getTime() > since)) continue;
+    // Revolut API and imported statements store only the day (as 12:00).
+    // An automatic balance already contains the bank's current state. Every Revolut
+    // sync stores transactions and balances together, so only later days add these.
+    const dateOnly = tx.source === "revolut_api" || (tx.external_id ?? "").startsWith("rev-") || (tx.external_id ?? "").startsWith("revsp-");
+    if (baseline.source === "revolut_api" && dateOnly) {
+      if (!(pragueYmd(new Date(tx.booked_at)) > pragueYmd(new Date(baseline.taken_at)))) continue;
+    } else if (!(new Date(tx.booked_at).getTime() > since)) continue;
     if (!touchesRevolut(tx, joint)) continue;
     const rated = quote(tx);
     if (rated.status === "pending") {

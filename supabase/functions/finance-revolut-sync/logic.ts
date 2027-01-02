@@ -180,6 +180,31 @@ export function extractCardLast4(t: EbTransaction): string | null {
   return null;
 }
 
+// Apple Pay external_id: apple_pay|<date>|<original amount>|<currency>|<direction>|<merchant>
+// The original amount survives when Martin splits the payment in the app.
+function applePayOriginalAmount(e: ExistingTx, currency: string): number | null {
+  if (e.source !== "apple_pay" || !e.external_id) return null;
+  const parts = e.external_id.split("|");
+  if (parts.length < 4 || parts[0] !== "apple_pay") return null;
+  if (parts[3].toUpperCase() !== currency) return null;
+  const raw = parts[2].trim().replace(",", ".");
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+function splitMatchGroups(existing: ExistingTx[], e: ExistingTx): ExistingTx[] {
+  return existing.filter(
+    (x) =>
+      !x.duplicate_of &&
+      (x.account ?? "") === (e.account ?? "") &&
+      (x.currency || "CZK").toUpperCase() === (e.currency || "CZK").toUpperCase() &&
+      x.direction === e.direction &&
+      x.booked_at === e.booked_at &&
+      (x.merchant ?? null) === (e.merchant ?? null),
+  );
+}
+
 export function isRevolutAccount(acc: string | null | undefined, group: AccountGroup): boolean {
   const a = (acc ?? "").toLowerCase();
   if (!a.includes("revolut")) return false;
@@ -338,6 +363,56 @@ export function planRevolutSync(
     const dup = cands.find((c) => merchantCompatible(merchant, c.e.merchant) || code === "TOPUP");
     if (dup) {
       used.add(dup.e.id);
+      continue;
+    }
+
+    // Split payments: original Apple Pay amount, or the sum of the split rows.
+    const splitCands: Array<{ dd: number; diff: number; e: ExistingTx; members: ExistingTx[] }> = [];
+    const seenGroups = new Set<string>();
+    for (const e of existing) {
+      if (used.has(e.id) || e.duplicate_of) continue;
+      if (!isRevolutAccount(e.account, group)) continue;
+      if (e.direction !== direction || (e.currency || "CZK").toUpperCase() !== currency) continue;
+      const ed = pragueDate(e.booked_at);
+      const dd = Math.min(
+        Math.abs(daysBetweenYmd(ed, bdate)),
+        vdate ? Math.abs(daysBetweenYmd(ed, vdate)) : 99,
+      );
+      if (dd > 2) continue;
+      const groupMembers = splitMatchGroups(existing, e).filter((x) => !used.has(x.id));
+      const original = applePayOriginalAmount(e, currency);
+      if (original !== null && Math.abs(original - amount) <= 1.0 + 1e-9) {
+        const members = [e, ...groupMembers.filter((x) => x.id !== e.id && !x.external_id && Number(e.amount) !== original)];
+        splitCands.push({ dd, diff: Math.abs(original - amount), e, members });
+      }
+      if (!seenGroups.has(e.id)) {
+        for (const x of groupMembers) seenGroups.add(x.id);
+        if (groupMembers.length >= 2) {
+          const sum = groupMembers.reduce((s, x) => s + Number(x.amount), 0);
+          const diff = Math.abs(Math.round(sum * 100) / 100 - amount);
+          if (diff <= 1.0 + 1e-9) splitCands.push({ dd, diff, e, members: groupMembers });
+        }
+      }
+    }
+    splitCands.sort((a, b) => a.dd - b.dd || a.diff - b.diff);
+    const splitDup = splitCands.find((c) => merchantCompatible(merchant, c.e.merchant) || code === "TOPUP");
+    if (splitDup) {
+      for (const x of splitDup.members) used.add(x.id);
+      continue;
+    }
+    if (cands.length === 0 && splitCands.length > 0) {
+      const e = splitCands[0].e;
+      review.push({
+        date: bdate,
+        amount,
+        currency,
+        direction,
+        merchant,
+        account: appAcc,
+        account_label: label,
+        card_last4: last4,
+        reason: `možná duplicita k ${e.merchant ?? "platbě"} (${pragueDate(e.booked_at)}, rozdělená platba)`,
+      });
       continue;
     }
     if (cands.length > 0) {
